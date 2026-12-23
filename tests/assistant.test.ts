@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import type { ChatEvent, ChatView } from "../shared/types.ts";
-import type { Script } from "../demo/fake-ai.ts";
+import type { Script } from "../scripts/demo/fake-ai.ts";
 import { cleanup, world, type World } from "./helpers.ts";
 
 afterEach(cleanup);

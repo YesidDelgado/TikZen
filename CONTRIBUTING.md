@@ -17,7 +17,7 @@ Trabaja siempre con la demostración. Las pruebas usan servicios ficticios y nun
 npm run check
 ```
 
-Revisa los tipos, ejecuta las pruebas y compila. Algunas pruebas abren Chrome o Edge sin ventana, así que uno de los dos debe estar instalado.
+Busca claves, revisa los tipos, ejecuta las pruebas y compila. `npm install` también activa una revisión que detiene el commit si lleva claves o archivos personales, y GitHub repite todo en cada subida a `main`. Algunas pruebas abren Chrome o Edge sin ventana, así que uno de los dos debe estar instalado.
 
 Comprueba también que:
 

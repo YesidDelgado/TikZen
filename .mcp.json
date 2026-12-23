@@ -2,7 +2,7 @@
   "mcpServers": {
     "tikzen": {
       "command": "node",
-      "args": ["mcp/server.ts"]
+      "args": ["server/mcp/server.ts"]
     }
   }
 }

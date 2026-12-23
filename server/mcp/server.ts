@@ -5,9 +5,9 @@
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
-import { describeTools } from "../server/ai/tools.ts";
-import { loadConfig, VERSION } from "../server/config.ts";
-import { runningInstance } from "../scripts/instance.ts";
+import { describeTools } from "../ai/tools.ts";
+import { loadConfig, VERSION } from "../config.ts";
+import { runningInstance } from "../../scripts/instance.ts";
 
 async function call<T>(path: string, body: unknown): Promise<T> {
   const r = await runningInstance(loadConfig().dataDir);

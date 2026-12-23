@@ -34,11 +34,11 @@ flowchart LR
 | `server/zendesk/` | Sesión, ventana de inicio y cliente |
 | `server/google/` | Drive y lectura de hojas |
 | `server/ai/` | Proveedores, herramientas, conversación y ocultamiento de datos |
+| `server/mcp/` | Servidor MCP |
 | `shared/` | Tipos y cálculos que usan el servidor y la interfaz |
 | `web/` | Interfaz |
-| `mcp/` | Servidor MCP |
-| `scripts/` | Abrir, cerrar, demostración y compilación |
-| `demo/` | Zendesk, Google e IA ficticios |
+| `scripts/` | Abrir, cerrar, compilar, demostración y búsqueda de claves |
+| `scripts/demo/` | Zendesk, Google e IA ficticios, para la demostración y las pruebas |
 | `tests/` | Pruebas |
 
 ## Cómo se aplica un cambio

@@ -1,0 +1,10 @@
+{
+  "servers": {
+    "tikzen": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["server/mcp/server.ts"],
+      "cwd": "${workspaceFolder}"
+    }
+  }
+}

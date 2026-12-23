@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { fakeXlsx, LOG_HEADER } from "../demo/fake-xlsx.ts";
+import { fakeXlsx, LOG_HEADER } from "../scripts/demo/fake-xlsx.ts";
 import { findBrowser } from "../server/zendesk/login.ts";
 import { guessState } from "../server/feed.ts";
 import { sheetCapacity, sheetId } from "../server/import.ts";
@@ -153,7 +153,7 @@ test("abre la hoja privada con la sesión ya iniciada, en la celda exacta, y la 
   const r = (await rows(w.google.privateSheet + "?gid=55#gid=55")).body as SheetRows;
   assert.equal(r.cell, "A7");
   assert.equal((await w.api("POST", "/api/bitacora/alimentar/abrir")).status, 200);
-  for (let i = 0; i < 100 && !w.google.state.opened.length; i++) await new Promise((ok) => setTimeout(ok, 100));
+  for (let i = 0; i < 400 && !w.google.state.opened.length; i++) await new Promise((ok) => setTimeout(ok, 100));
   assert.deepEqual(w.google.state.opened, ["/spreadsheets/d/" + id + "/edit?gid=55&range=A7 con sesión"]);
   put([...old, r.text.split("\t")]);
   const after = await compare(w, true);

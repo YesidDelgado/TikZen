@@ -37,6 +37,6 @@ TikZen actúa con tu usuario y tus permisos. Confirma que tu empresa permite est
 
 ## Qué no debe subirse al repositorio
 
-Claves, sesiones, bases de datos, exportaciones de la bitácora (Excel o CSV) ni capturas con información real. `.gitignore` excluye los archivos habituales, pero no detecta datos pegados en el código o en un documento. Para capturas usa `npm run demo`.
+Claves, sesiones, bases de datos, exportaciones de la bitácora (Excel o CSV) ni capturas con información real. `.gitignore` excluye los archivos habituales y `npm run scan` detiene el commit si reconoce una clave o un archivo personal. Ninguno reconoce datos de clientes pegados en el código o en un documento: eso revísalo tú. Para capturas usa `npm run demo`.
 
 Si alguna vez subes una clave por error, cámbiala en su proveedor. Borrarla del repositorio no basta, porque queda en el historial.

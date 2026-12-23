@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, test } from "node:test";
-import { FAKE_CLIENT } from "../demo/fake-google.ts";
+import { FAKE_CLIENT } from "../scripts/demo/fake-google.ts";
 import { cleanup, world, type World } from "./helpers.ts";
 
 afterEach(cleanup);

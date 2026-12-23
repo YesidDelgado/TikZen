@@ -27,9 +27,7 @@
   "include": [
     "server",
     "shared",
-    "mcp",
     "scripts",
-    "demo",
     "tests",
     "web/src",
     "vite.config.ts"

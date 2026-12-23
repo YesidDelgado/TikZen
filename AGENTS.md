@@ -9,7 +9,7 @@ Aplicación local: servidor Fastify en TypeScript (Node lo ejecuta sin compilar)
 - `server/feed.ts`: “Alimentar base”, borradores de bitácora a partir de Zendesk (solo lectura). La comparación con la hoja y las filas para pegar están en `server/import.ts`; TikZen no escribe en esa hoja.
 - `server/following.ts`: tickets marcados con “Seguir”. Lista local; no usa los seguidores de Zendesk.
 - `server/google/drive.ts`: OAuth y archivos de Drive. `shared/metrics.ts`: cálculos del tablero.
-- `mcp/server.ts`: servidor MCP por stdio. `web/src/`: interfaz. `demo/`: Zendesk, Google e IA ficticios.
+- `server/mcp/server.ts`: servidor MCP por stdio. `web/src/`: interfaz. `scripts/demo/`: Zendesk, Google e IA ficticios. `scripts/scan.ts`: busca claves antes de cada commit.
 
 ## Reglas que no se rompen
 

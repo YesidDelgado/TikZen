@@ -2,9 +2,9 @@ import { randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { startFakeAi, type Script } from "../demo/fake-ai.ts";
-import { startFakeGoogle } from "../demo/fake-google.ts";
-import { startFakeZendesk } from "../demo/fake-zendesk.ts";
+import { startFakeAi, type Script } from "../scripts/demo/fake-ai.ts";
+import { startFakeGoogle } from "../scripts/demo/fake-google.ts";
+import { startFakeZendesk } from "../scripts/demo/fake-zendesk.ts";
 import { createApp } from "../server/app.ts";
 import type { Config } from "../server/config.ts";
 
