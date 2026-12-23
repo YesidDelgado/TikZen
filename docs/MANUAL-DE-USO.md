@@ -1,0 +1,76 @@
+# Manual de uso
+
+## Contenido
+
+1. [Tickets](#tickets)
+2. [Aprobaciones](#aprobaciones)
+3. [Asistente](#asistente)
+4. [Bitácora](#bitácora)
+5. [Alimentar base](#alimentar-base)
+6. [Tablero](#tablero)
+7. [Google Drive](#google-drive)
+8. [Usarlo desde otro asistente (MCP)](#usarlo-desde-otro-asistente-mcp)
+
+## Tickets
+
+Hay dos vistas: **Asignados a mí** y **De mis grupos**. Puedes verlas en columnas o en lista y filtrarlas. Con Enter, el buscador consulta todo Zendesk.
+
+Al abrir un ticket:
+
+- **Conversación:** muestra todo, solo lo público o solo lo interno.
+- **Responder:** elige **Respuesta pública** o **Nota interna** antes de escribir.
+- **Enviar como / Otro estado:** los estados son los de tu cuenta y los que permite el formulario del ticket.
+- **Asignar o devolver:** elige el grupo y, si quieres, el agente. Sin agente, el ticket queda para que lo tome el grupo.
+- **Registrar en bitácora:** abre el registro con los datos del ticket ya puestos.
+
+La prioridad se muestra, pero DOCUM no la cambia.
+
+## Aprobaciones
+
+Todo cambio en Zendesk pasa por aquí. Ves el antes y el después, y decides: **Aprobar**, **Editar texto** o **Rechazar**. Nada se envía hasta que apruebas.
+
+![Revisión de un cambio antes de aplicarlo, con datos ficticios](assets/aprobacion.png)
+
+- Si el ticket cambió mientras decidías, DOCUM no aplica nada y te muestra la situación nueva.
+- Si se corta la conexión al enviar, no repite el envío. Pulsa **Verificar**: lee Zendesk y te dice si el cambio llegó.
+
+## Asistente
+
+Conversa con la IA que conectaste. Puede leer tus tickets, avisos y bitácora, con tu permiso, y proponer respuestas o cambios. No puede aprobarlos.
+
+Funciona con Claude, ChatGPT, Gemini, DeepSeek, Mistral, Grok, Groq, OpenRouter, Ollama y servicios compatibles con la API de OpenAI. Las suscripciones de ChatGPT, Claude o Gemini no incluyen clave de API.
+
+## Bitácora
+
+Es tu registro de gestión: qué hiciste en cada ticket y cada día.
+
+- **Registrar:** agrega un registro a mano.
+- **Filtros:** por ticket o texto, sprint, estado y fechas. El recuadro dice cuántos registros ves y por qué filtros. Siguen puestos al abrir un ticket y volver.
+- **Exportar:** descarga en CSV lo que estás viendo.
+- **Importar:** elige un archivo .xlsx o .csv, o pega el enlace de una hoja de Google. Hacen falta las columnas `# Ticket`, `Fecha gestión` y `Estado`. Antes de guardar ves qué es nuevo, qué cambia y qué se omite. Repetirlo no duplica ni borra.
+
+La hoja de Google no tiene que ser pública. **Entrar con Google** abre una ventana, entras con tu cuenta y el navegador la descarga con tus permisos. Si tu empresa no permite descargarla, tampoco se podrá leer aquí.
+
+## Alimentar base
+
+Te ayuda a completar tu bitácora y tu hoja, siempre por pasos:
+
+1. Busca en Zendesk los días en que comentaste o cambiaste el estado de un ticket y que aún no están en la bitácora. Solo lee.
+2. Muestra un borrador por ticket y día para corregir o descartar. **Redactar con IA** es opcional y envía solo la conversación de ese ticket.
+3. Guarda en la bitácora lo que apruebas.
+4. Compara con tu hoja y prepara las filas que faltan. Las deja copiadas y abre la hoja en la celda exacta: ahí pulsas Ctrl + V. DOCUM no escribe en tu hoja.
+5. **Comprobar** vuelve a leer la hoja y confirma que las filas llegaron.
+
+## Tablero
+
+Tiene dos fuentes, **Zendesk** y **Bitácora**. Los filtros valen para todos los gráficos de la bitácora, y puedes pulsar una barra para filtrar por ella.
+
+![Tablero de tickets con datos ficticios](assets/tablero.png)
+
+## Google Drive
+
+Busca tus archivos y pide a la IA que los lea. DOCUM puede crear o actualizar solo los archivos que él mismo crea, y solo cuando tú lo pides.
+
+## Usarlo desde otro asistente (MCP)
+
+Si usas Claude Code, Cursor u otro cliente con MCP, abre en él la carpeta `Docum`: el archivo `.mcp.json` lo conecta. DOCUM debe estar abierto. Ese cliente puede leer y proponer; aprobar se hace siempre en la ventana de DOCUM.

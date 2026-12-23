@@ -1,0 +1,30 @@
+# Guía para trabajar en DOCUM
+
+Aplicación local: servidor Fastify en TypeScript (Node lo ejecuta sin compilar), interfaz React con Vite y datos en SQLite (`node:sqlite`).
+
+- `shared/types.ts`: contratos entre servidor e interfaz.
+- `server/app.ts`: rutas y seguridad local. `server/proposals.ts`: única puerta de escritura hacia Zendesk.
+- `server/zendesk/`: sesión, ventana de inicio y cliente. `server/ai/`: proveedores, herramientas y conversación.
+- `server/import.ts`: importa la bitácora (Excel, CSV u hoja por enlace), siempre con revisión previa. `server/google/sheet-window.ts`: hoja privada con la ventana del navegador. `shared/logstats.ts`: filtros y totales de la bitácora.
+- `server/feed.ts`: “Alimentar base”, borradores de bitácora a partir de Zendesk (solo lectura). La comparación con la hoja y las filas para pegar están en `server/import.ts`; DOCUM no escribe en esa hoja.
+- `server/google/drive.ts`: OAuth y archivos de Drive. `shared/metrics.ts`: cálculos del tablero.
+- `mcp/server.ts`: servidor MCP por stdio. `web/src/`: interfaz. `demo/`: Zendesk, Google e IA ficticios.
+
+## Reglas que no se rompen
+
+1. Todo cambio en Zendesk pasa por una propuesta y por la aprobación de la persona en la interfaz. Ni la IA ni MCP tienen una herramienta para aprobar.
+2. Un envío de resultado incierto nunca se repite solo: se verifica leyendo.
+3. Las claves y la sesión no se escriben en claro, ni en registros, ni se devuelven a la interfaz.
+4. El servidor escucha solo en `127.0.0.1` y no cierra procesos ajenos.
+5. En Drive solo se escribe cuando la persona lo pide en la interfaz; la IA y MCP solo leen.
+6. Las pruebas usan los servicios ficticios, nunca los reales.
+
+## Al cambiar algo
+
+- El código corre con borrado de tipos: sin `enum`, sin propiedades en el constructor e importaciones con extensión `.ts`.
+- Los estados de los tickets son los de cada cuenta de Zendesk: se leen, no se escriben a mano.
+- La política de contenido prohíbe scripts y estilos en línea en el HTML.
+- Textos en español, cortos y sin jerga.
+- Si cambia lo que ve la persona, actualiza `docs/` y `CHANGELOG.md`. Las capturas salen de `npm run demo`.
+- Al repositorio no van datos reales, claves, exportaciones ni los `.bat` personales.
+- Termina con `npm run check`.

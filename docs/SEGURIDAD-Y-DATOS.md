@@ -1,0 +1,40 @@
+# Seguridad y datos
+
+## Qué se guarda y dónde
+
+Todo queda en la carpeta `.docum` de tu usuario, fuera de este repositorio.
+
+| Dato | Cómo se guarda |
+| --- | --- |
+| Sesión de Zendesk, permiso de Drive y claves de IA | Cifrados (AES-256-GCM) |
+| Conversaciones con la IA | Cifradas |
+| Copia local de tickets y bitácora | Sin cifrar |
+| Perfiles de las ventanas de Zendesk y Google | En carpetas aparte. Se borran al desconectar |
+| Clave maestra | En el llavero del sistema, no en la carpeta |
+
+Al desconectar Zendesk se borran la sesión, el perfil del navegador y los tickets guardados. La bitácora se conserva.
+
+## Qué sale de tu equipo
+
+- **A Zendesk:** tus consultas y los cambios que apruebas.
+- **A tu proveedor de IA:** lo que la IA lee. Por defecto se ocultan correos, teléfonos y números de documento, pero **los nombres no se ocultan**. Con un modelo local de Ollama no sale nada.
+- **A Google:** solo si conectas Drive o una hoja.
+
+No hay telemetría.
+
+## Cómo se protege
+
+- El servidor escucha solo en `127.0.0.1`, y cada navegador necesita la llave que entrega el inicio.
+- Ni la IA ni los clientes MCP pueden aprobar cambios.
+- La aprobación corresponde exactamente a lo que viste. Si algo cambió, hay que revisarlo de nuevo.
+- Un envío de resultado incierto no se repite solo: se verifica leyendo.
+
+## Antes de usarlo en tu trabajo
+
+DOCUM actúa con tu usuario y tus permisos. Confirma que tu empresa permite este acceso a Zendesk, y el uso de IA con información de los tickets.
+
+## Qué no debe subirse al repositorio
+
+Claves, sesiones, bases de datos, exportaciones de la bitácora (Excel o CSV) ni capturas con información real. `.gitignore` excluye los archivos habituales, pero no detecta datos pegados en el código o en un documento. Para capturas usa `npm run demo`.
+
+Si alguna vez subes una clave por error, cámbiala en su proveedor. Borrarla del repositorio no basta, porque queda en el historial.

@@ -1,0 +1,33 @@
+# Dependencias y compilación
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Claves y configuración de cada equipo
+.env
+.env.*
+*.pem
+*.key
+client_secret*.json
+.claude/
+
+# Datos: viven en ~/.docum, nunca en el repositorio
+.docum/
+*.sqlite*
+*.db
+*.db-*
+*.xlsx
+*.xls
+*.csv
+
+# Atajos personales de Windows
+*.bat
+
+# Sistema y registros
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini
+~$*
+.~lock.*
