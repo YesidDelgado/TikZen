@@ -1,6 +1,6 @@
 # Arquitectura
 
-DOCUM es una aplicación local de un solo proceso: un servidor en Node.js que entrega la interfaz y habla con Zendesk, Google y la IA.
+TikZen es una aplicación local de un solo proceso: un servidor en Node.js que entrega la interfaz y habla con Zendesk, Google y la IA.
 
 ```mermaid
 flowchart LR
@@ -44,9 +44,9 @@ flowchart LR
 ## Cómo se aplica un cambio
 
 1. La persona, la IA o un cliente MCP crea una **propuesta**. No se escribe nada.
-2. DOCUM lee el ticket y arma la vista previa, con una huella de su contenido.
+2. TikZen lee el ticket y arma la vista previa, con una huella de su contenido.
 3. La persona aprueba. La aprobación lleva esa huella: solo vale para lo que vio.
-4. DOCUM comprueba que el ticket no haya cambiado y envía.
+4. TikZen comprueba que el ticket no haya cambiado y envía.
 5. Si la respuesta no llega, la propuesta queda como **incierta** y se resuelve leyendo, nunca reenviando.
 
 `server/proposals.ts` es la única puerta de escritura hacia Zendesk. Las reglas que no se deben romper están en [AGENTS.md](../AGENTS.md).

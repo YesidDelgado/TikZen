@@ -57,7 +57,7 @@ export function openDb(dataDir: string) {
   const sql = new DatabaseSync(path.join(dataDir, "docum.db"));
   sql.exec("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;");
   const version = (sql.prepare("PRAGMA user_version").get() as { user_version: number }).user_version;
-  if (version > MIGRATIONS.length) throw new Error("Estos datos son de una versión más nueva de DOCUM. Actualiza la aplicación.");
+  if (version > MIGRATIONS.length) throw new Error("Estos datos son de una versión más nueva de TikZen. Actualiza la aplicación.");
   for (let v = version; v < MIGRATIONS.length; v++) {
     sql.exec("BEGIN");
     try {

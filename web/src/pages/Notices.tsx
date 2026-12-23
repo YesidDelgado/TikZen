@@ -22,7 +22,7 @@ export const noticePermission = (): NotificationPermission => ("Notification" in
 export async function enableDesktopNotices(): Promise<NotificationPermission> {
   if (!("Notification" in window)) return "denied";
   const p = await Notification.requestPermission();
-  if (p === "granted") new Notification("Notificaciones activas", { body: "DOCUM te avisará por aquí mientras esté abierto.", icon: "/logo.svg" });
+  if (p === "granted") new Notification("Notificaciones activas", { body: "TikZen te avisará por aquí mientras esté abierto.", icon: "/icono.png" });
   return p;
 }
 
@@ -54,7 +54,7 @@ export function Notices() {
       {perm === "default" && (
         <Banner action={<Button onClick={() => void enableDesktopNotices().then(setPerm)}>Activar</Button>}>Activa las notificaciones del sistema para verlos aunque estés en otra ventana.</Banner>
       )}
-      {perm === "denied" && <Banner tone="warn">El navegador tiene bloqueadas las notificaciones de DOCUM. Puedes permitirlas en el candado junto a la dirección.</Banner>}
+      {perm === "denied" && <Banner tone="warn">El navegador tiene bloqueadas las notificaciones de TikZen. Puedes permitirlas en el candado junto a la dirección.</Banner>}
       {error && <Banner tone="bad">{error}</Banner>}
       {!list ? (
         !error && <Loading />
@@ -76,7 +76,7 @@ export function Notices() {
           ))}
         </ul>
       ) : (
-        <Empty title={only === "sin-leer" ? "Estás al día" : "Todavía no hay avisos"}>DOCUM revisa Zendesk cada pocos minutos y te cuenta aquí lo que cambie.</Empty>
+        <Empty title={only === "sin-leer" ? "Estás al día" : "Todavía no hay avisos"}>TikZen revisa Zendesk cada pocos minutos y te cuenta aquí lo que cambie.</Empty>
       )}
     </>
   );

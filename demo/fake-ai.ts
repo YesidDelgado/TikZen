@@ -17,6 +17,7 @@ export const demoScript: Script = (messages, tools) => {
   if (last?.role === "tool") {
     const name = messages.findLast((m) => m.role === "assistant" && m.tool_calls?.length)?.tool_calls?.[0].function.name;
     if (/permiso|denied/i.test(textOf(last)) && name === "ver_ticket") return { text: "Entendido, no leo el ticket. ¿Me cuentas tú qué necesita el solicitante?" };
+    if (name === "ver_ticket" && /^Resume el ticket/.test(ask)) return { text: "**Qué pide:** corregir un radicado de salida que aparece dos veces.\n\n**Qué se ha hecho:** se confirmó que las dos copias tienen la misma fecha y el mismo destinatario.\n\n**En qué va:** la segunda copia no tiene adjunto.\n\n**Qué falta:** revisar por qué se generó y anular la copia." };
     if (name === "ver_ticket") {
       return {
         text: "El reporte falla con **Error 504** desde esta mañana y lo necesita para las 3. Preparo una respuesta pidiendo el dato que falta.",

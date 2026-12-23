@@ -4,6 +4,7 @@
  */
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { Entry } from "@napi-rs/keyring";
+import { option } from "./config.ts";
 
 export type Sealer = { seal(name: string, plain: string): string; open(name: string, sealed: string): string };
 
@@ -29,7 +30,7 @@ export function createSealer(key: Buffer): Sealer {
 
 /** Lee la clave maestra del llavero; la crea solo si la base no tiene nada cifrado con otra anterior. */
 export function masterKeyFromKeyring(hasSealedData: boolean): Buffer {
-  const fromEnv = process.env.DOCUM_MASTER_KEY?.trim();
+  const fromEnv = option("MASTER_KEY")?.trim();
   if (fromEnv) return Buffer.from(fromEnv, "base64");
   let entry: Entry;
   let saved: string | null;
@@ -38,7 +39,7 @@ export function masterKeyFromKeyring(hasSealedData: boolean): Buffer {
     saved = entry.getPassword();
   } catch (e) {
     throw new Error(
-      "No se pudo usar el llavero del sistema (" + (e instanceof Error ? e.message : String(e)) + "). Puedes definir DOCUM_MASTER_KEY con 32 bytes en base64.",
+      "No se pudo usar el llavero del sistema (" + (e instanceof Error ? e.message : String(e)) + "). Puedes definir TIKZEN_MASTER_KEY con 32 bytes en base64.",
     );
   }
   if (saved) return Buffer.from(saved, "base64");

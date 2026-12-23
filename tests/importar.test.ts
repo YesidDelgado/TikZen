@@ -47,7 +47,7 @@ test("detecta lo que cambió, lo actualiza solo si se acepta y conserva lo que e
   assert.equal((await apply(w, r)).status, 409, "si la bitácora cambió hay que revisar de nuevo");
 });
 
-test("lo que exporta DOCUM se puede volver a importar igual", async () => {
+test("lo que exporta TikZen se puede volver a importar igual", async () => {
   const w = await world({ connect: false });
   await apply(w, (await send(w, "a.xlsx", fakeXlsx({ H: fakeLog() }))).body);
   const csv = (await w.api("GET", "/api/bitacora/exportar.csv")).body as string;

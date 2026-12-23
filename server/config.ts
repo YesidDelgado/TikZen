@@ -25,17 +25,23 @@ export type Config = {
   openBrowser: boolean;
 };
 
+/** Opción de inicio. También se acepta el prefijo anterior, DOCUM_, para no romper equipos ya configurados. */
+export function option(name: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  return env["TIKZEN_" + name] ?? env["DOCUM_" + name];
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
-  const port = Number(env.DOCUM_PORT || 4860);
-  if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("DOCUM_PORT debe ser un número de puerto válido.");
+  const port = Number(option("PORT", env) || 4860);
+  if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("TIKZEN_PORT debe ser un número de puerto válido.");
   return {
-    dataDir: path.resolve(env.DOCUM_DATA_DIR?.trim() || path.join(os.homedir(), ".docum")),
+    // La carpeta, la base y la entrada del llavero conservan el nombre original: cambiarlo dejaría los datos sin abrir.
+    dataDir: path.resolve(option("DATA_DIR", env)?.trim() || path.join(os.homedir(), ".docum")),
     port,
     portTries: 20,
     demo: false,
     zendeskUrl: DEFAULT_ZENDESK_URL,
     google: GOOGLE,
-    openBrowser: env.DOCUM_OPEN_BROWSER !== "0",
+    openBrowser: option("OPEN_BROWSER", env) !== "0",
   };
 }
 

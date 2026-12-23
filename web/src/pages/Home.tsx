@@ -25,7 +25,7 @@ function Setup({ state }: { state: AppState }) {
     [
       Boolean(state.zendesk.user),
       "Conecta Zendesk",
-      "Inicias sesión en una ventana y DOCUM usa esa misma sesión.",
+      "Inicias sesión en una ventana y TikZen usa esa misma sesión.",
       <Button kind="primary" onClick={() => go("conexiones")}>
         Conectar
       </Button>,

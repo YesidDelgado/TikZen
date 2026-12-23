@@ -17,12 +17,14 @@ import { createSecrets, openDb } from "./db.ts";
 import { AppError, errorText } from "./errors.ts";
 import { createDrive } from "./google/drive.ts";
 import { createFeed } from "./feed.ts";
+import { createFollowing } from "./following.ts";
 import { createImporter, MAX_FILE } from "./import.ts";
 import { createLogbook, LOG_LIMITS } from "./logbook.ts";
 import { createNotices } from "./notices.ts";
 import { createProposals } from "./proposals.ts";
 import { createSync } from "./sync.ts";
 import { createSealer, masterKeyFromKeyring } from "./vault.ts";
+import { ALL_COMMENT_PAGES } from "./zendesk/client.ts";
 
 const COOKIE = "docum_llave";
 const DIST = path.join(import.meta.dirname, "..", "dist");
@@ -86,6 +88,7 @@ export async function createApp(config: Config, options: AppOptions = {}) {
   const importer = createImporter({ config, db, secrets, bus, logbook, drive, loginArgs: options.loginArgs });
   const ai = createAi(db, secrets);
   const feed = createFeed({ db, connection, logbook, ai });
+  const following = createFollowing({ db, bus, connection });
   const tools = createTools({ db, connection, proposals, notices, logbook, drive });
   const assistant = createAssistant({ db, sealer, ai, tools, proposals, connection, bus });
 
@@ -131,7 +134,7 @@ export async function createApp(config: Config, options: AppOptions = {}) {
       if (!same(bearer(req), controlToken)) return reply.code(401).send({ error: "Llave de control no válida." });
       return;
     }
-    if (!cookieOk(req)) return reply.code(401).send({ error: "Abre DOCUM con Iniciar-DOCUM o npm start.", code: "llave" });
+    if (!cookieOk(req)) return reply.code(401).send({ error: "Abre TikZen con Iniciar-TikZen o npm start.", code: "llave" });
     if (req.method !== "GET") {
       const origin = req.headers.origin;
       if (req.headers["x-docum"] !== "1" || (origin && origin !== "http://" + host)) return reply.code(403).send({ error: "Origen no permitido." });
@@ -142,11 +145,11 @@ export async function createApp(config: Config, options: AppOptions = {}) {
     if (e instanceof AppError) return reply.code(e.status).send({ error: e.message });
     if (e.statusCode && e.statusCode < 500) return reply.code(e.statusCode).send({ error: "Solicitud no válida." });
     console.error("[error]", e);
-    return reply.code(500).send({ error: "Algo falló en DOCUM: " + errorText(e) });
+    return reply.code(500).send({ error: "Algo falló en TikZen: " + errorText(e) });
   });
 
   // ---------- estado y tablero ----------
-  app.get("/api/salud", async () => ({ ok: true, product: "DOCUM", version: VERSION }));
+  app.get("/api/salud", async () => ({ ok: true, product: "TikZen", version: VERSION }));
   app.get(
     "/api/estado",
     async (): Promise<AppState> => ({
@@ -257,14 +260,48 @@ export async function createApp(config: Config, options: AppOptions = {}) {
     });
     return { ...r, list: list.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) };
   });
+  // “Seguir” es una marca de este equipo: no escribe en Zendesk.
+  app.get("/api/tickets/siguiendo", async () => following.list());
+  app.get("/api/tickets/siguiendo/lista", async (): Promise<TicketScope> => {
+    const user = connection.user();
+    const ids = following.list();
+    const found = ids.length ? await zendesk(() => connection.client.ticketsById(user, ids)) : [];
+    const byId = new Map(found.map((t) => [t.id, t]));
+    // La copia local trae además el SLA, que Zendesk no entrega al pedir varios.
+    const list = found.map((t) => {
+      const local = db.ticket(t.id);
+      return local && local.updatedAt >= t.updatedAt ? local : t;
+    });
+    return { list: list.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), truncated: false, noGroups: false, missing: ids.filter((id) => !byId.has(id)) };
+  });
+  app.put<{ Params: { id: string } }>("/api/tickets/:id/seguir", async (req) => following.set(parse(zId, req.params.id), parse(z.object({ seguir: z.boolean() }), req.body).seguir));
   app.get("/api/tickets/buscar", async (req) => {
     const { q } = parse(z.object({ q: z.string().trim().min(2).max(200) }), req.query);
     return zendesk(() => connection.client.search(connection.user(), q));
   });
   app.get<{ Params: { id: string } }>("/api/tickets/:id", async (req) => {
     const id = parse(zId, req.params.id);
-    const d = await zendesk(() => connection.client.detail(connection.user(), id));
+    const d = await zendesk(() => connection.client.detail(connection.user(), id, ALL_COMMENT_PAGES));
     return d;
+  });
+  // Aparte del ticket: si el historial o una imagen fallan, la conversación se ve igual y la conexión no se da por caída.
+  const extra = async <T>(work: () => Promise<T>): Promise<T> => {
+    try {
+      return await work();
+    } catch (e) {
+      throw e instanceof AppError ? e : new AppError(errorText(e), 502);
+    }
+  };
+  app.get<{ Params: { id: string } }>("/api/tickets/:id/eventos", async (req) => {
+    const id = parse(zId, req.params.id);
+    const user = connection.user();
+    return extra(async () => connection.client.events(user, id, user.role === "end-user" ? [] : await connection.groups().catch(() => [])));
+  });
+  app.get<{ Params: { id: string } }>("/api/adjuntos/:id", async (req, reply) => {
+    const id = parse(zId, req.params.id);
+    connection.user();
+    const { type, data } = await extra(() => connection.client.image(id));
+    return reply.type(type).send(data);
   });
 
   // ---------- propuestas y aprobaciones ----------

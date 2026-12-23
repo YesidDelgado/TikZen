@@ -249,12 +249,12 @@ export function createTools(deps: ToolDeps): Record<string, DocumTool> {
   };
 }
 
-/** Ficha de cada herramienta para un cliente MCP. No usa datos, así que sirve aunque DOCUM esté cerrado. */
+/** Ficha de cada herramienta para un cliente MCP. No usa datos, así que sirve aunque TikZen esté cerrado. */
 export const describeTools = () =>
   Object.entries(createTools({} as ToolDeps)).map(([name, t]) => ({ name, kind: t.kind, title: t.title, description: t.description, inputSchema: z.toJSONSchema(t.schema, { io: "input" }) as { type: "object" } }));
 
 const pending = (proposalId: number): ToolOutcome => ({
-  data: { propuesta: proposalId, estado: "Pendiente. NO se ha aplicado nada: la persona debe revisarla y aprobarla en DOCUM." },
+  data: { propuesta: proposalId, estado: "Pendiente. NO se ha aplicado nada: la persona debe revisarla y aprobarla en TikZen." },
   note: "Esperando tu decisión",
   proposalId,
 });

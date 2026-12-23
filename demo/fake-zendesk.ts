@@ -1,11 +1,14 @@
 /**
- * Zendesk de mentira, en este equipo y en memoria, para la demostración y las pruebas. Imita lo que DOCUM usa:
+ * Zendesk de mentira, en este equipo y en memoria, para la demostración y las pruebas. Imita lo que TikZen usa:
  * sesión por cookies, token CSRF, usuario anónimo al vencer, búsqueda, comentarios y rechazo si el ticket cambió.
  */
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
+import { crc32, deflateSync } from "node:zlib";
 
-type FakeComment = { id: number; author_id: number; body: string; public: boolean; created_at: string; attachments: { file_name: string; size: number }[] };
+type FakeComment = { id: number; author_id: number; body: string; public: boolean; created_at: string; attachments: FakeFile[] };
+type FakeFile = { id: number; file_name: string; size: number; content_type: string; content_url: string; inline: boolean };
+type FakeAudit = { id: number; author_id: number; created_at: string; events: Record<string, unknown>[] };
 export type FakeTicket = {
   id: number;
   subject: string;
@@ -25,7 +28,34 @@ export type FakeTicket = {
   first_reply_min?: number;
   slas?: { policy_metrics: { breach_at: string; stage: string; metric: string }[] };
   comments: FakeComment[];
+  /** Cambios que no son comentarios. */
+  changes: FakeAudit[];
 };
+
+/** Una captura de pantalla inventada: barras de colores sobre fondo claro. */
+function drawing(): Buffer {
+  const [w, h] = [420, 170];
+  const rows = Buffer.alloc(h * (w * 3 + 1));
+  const paint = (x0: number, y0: number, x1: number, y1: number, rgb: number[]) => {
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) rgb.forEach((c, i) => (rows[y * (w * 3 + 1) + 1 + x * 3 + i] = c));
+  };
+  paint(0, 0, w, h, [238, 242, 241]);
+  paint(0, 0, w, 26, [13, 118, 105]);
+  for (let i = 0; i < 4; i++) paint(18, 44 + i * 30, 180 + ((i * 97) % 220), 60 + i * 30, i === 1 || i === 2 ? [201, 74, 74] : [170, 184, 181]);
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length);
+    body.copy(out, 4);
+    out.writeUInt32BE(crc32(body), body.length + 4);
+    return out;
+  };
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(w);
+  head.writeUInt32BE(h, 4);
+  head.set([8, 2, 0, 0, 0], 8);
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", head), chunk("IDAT", deflateSync(rows)), chunk("IEND", Buffer.alloc(0))]);
+}
 
 const USERS = [
   { id: 1, name: "Persona Demo", email: "persona@example.com", role: "agent" },
@@ -85,6 +115,18 @@ export async function startFakeZendesk(options: { now?: number; empty?: boolean;
     requests: [] as string[],
   };
 
+  const files = new Map<number, FakeFile>();
+  const origin = () => "http://127.0.0.1:" + (server.address() as AddressInfo).port;
+  /** Los nombres que empiezan por "pegada" son imágenes dentro del texto: Zendesk solo las lista si se le pide. */
+  const file = (file_name: string): FakeFile => {
+    const id = 7000 + files.size;
+    const ext = file_name.split(".").at(-1)!;
+    const f = { id, file_name, size: 48_200, content_type: ext === "png" ? "image/png" : ext === "svg" ? "image/svg+xml" : "application/pdf", content_url: "/attachments/token/" + id + "/?name=" + file_name, inline: file_name.startsWith("pegada") };
+    files.set(id, f);
+    return f;
+  };
+  const publicFile = (f: FakeFile) => ({ ...f, content_url: f.content_url.startsWith("/") ? origin() + f.content_url : f.content_url });
+
   function add(t: Partial<FakeTicket> & { id: number; subject: string }, comments: [author: number, body: string, hoursAgo: number, isPublic?: boolean, files?: string[]][] = []): FakeTicket {
     const ticket: FakeTicket = {
       status: "open",
@@ -100,7 +142,8 @@ export async function startFakeZendesk(options: { now?: number; empty?: boolean;
       due_at: null,
       ticket_form_id: 601,
       ...t,
-      comments: comments.map(([author_id, body, h, isPublic = true, files = []]) => ({ id: ++commentId, author_id, body, public: isPublic, created_at: ago(h), attachments: files.map((file_name) => ({ file_name, size: 48_200 })) })),
+      comments: comments.map(([author_id, body, h, isPublic = true, files = []]) => ({ id: ++commentId, author_id, body, public: isPublic, created_at: ago(h), attachments: files.map(file) })),
+      changes: t.changes ?? [],
     };
     tickets.set(ticket.id, ticket);
     return ticket;
@@ -111,8 +154,11 @@ export async function startFakeZendesk(options: { now?: number; empty?: boolean;
     add({ id: 90110, subject: "No puedo descargar el reporte mensual de radicados", status: "new", priority: "high", created_at: ago(3), updated_at: ago(3), slas: sla(0.6), tags: ["reportes"] }, [
       [11, "Buenos días. Desde esta mañana el reporte mensual de radicados no descarga: queda cargando y al final sale \"Error 504\".\n\nLo necesito para la reunión de las 3. Mi correo es ana@example.com y mi celular 300 123 4567.", 3, true, ["captura-error.png"]],
     ]);
-    add({ id: 90107, subject: "Radicado de salida aparece duplicado", priority: "urgent", requester_id: 12, created_at: ago(26), updated_at: ago(2), slas: sla(-1), tags: ["radicados", "duplicado"] }, [
-      [12, "El radicado de salida 2026-0457 aparece dos veces en la bandeja.", 26],
+    add({ id: 90107, subject: "Radicado de salida aparece duplicado", priority: "urgent", requester_id: 12, created_at: ago(26), updated_at: ago(2), slas: sla(-1), tags: ["radicados", "duplicado", "correspondencia_salida", "entidad_demo", "modulo_radicacion", "canal_correo"], changes: [
+      { id: 6001, author_id: -1, created_at: ago(25.5), events: [{ type: "Notification", body: "Aviso automático" }, { type: "Change", field_name: "priority", previous_value: "normal", value: "urgent" }] },
+      { id: 6002, author_id: 2, created_at: ago(25), events: [{ type: "Change", field_name: "status", previous_value: "new", value: "open" }, { type: "Change", field_name: "custom_status_id", previous_value: "501", value: "502" }, { type: "Change", field_name: "group_id", previous_value: "22", value: "21" }, { type: "Change", field_name: "assignee_id", previous_value: null, value: "1" }, { type: "Change", field_name: "tags", previous_value: [], value: ["radicados"] }] },
+    ] }, [
+      [12, "El radicado de salida 2026-0457 aparece dos veces en la bandeja.", 26, true, ["pegada-bandeja.png", "radicado-2026-0457.pdf"]],
       [1, "Hola, Luis. Ya lo reviso. ¿Las dos copias tienen la misma fecha?", 20],
       [12, "Sí, la misma fecha y el mismo destinatario. La segunda no tiene adjunto.", 2],
     ]);
@@ -166,7 +212,7 @@ export async function startFakeZendesk(options: { now?: number; empty?: boolean;
 
   /** El estado propio siempre corresponde a la categoría; si no se indicó, es el predeterminado. */
   const statusId = (t: FakeTicket) => (STATUSES.find((s) => s.id === t.custom_status_id && s.status_category === t.status) ?? STATUSES.find((s) => s.default && s.status_category === (t.status === "closed" ? "solved" : t.status)))?.id;
-  const publicTicket = ({ comments: _c, first_reply_min, ...t }: FakeTicket) => ({
+  const publicTicket = ({ comments: _c, changes: _h, first_reply_min, ...t }: FakeTicket) => ({
     ...t,
     custom_status_id: state.customStatuses ? statusId(t as FakeTicket) : null,
     metric_set: { ticket_id: t.id, solved_at: ["solved", "closed"].includes(t.status) ? t.updated_at : null, reply_time_in_minutes: { calendar: first_reply_min ?? null, business: null } },
@@ -210,7 +256,25 @@ export async function startFakeZendesk(options: { now?: number; empty?: boolean;
       const user = authed ? { ...USERS[0], role: state.role } : { id: null, name: "Usuario anónimo", email: "invalid@example.com", role: "end-user" };
       return send(res, 200, { user: { ...user, authenticity_token: state.csrf } }, extra);
     }
+    // Como en Zendesk: la dirección de la cuenta redirige al sitio donde está el archivo.
+    const download = /^\/(attachments\/token|archivos)\/(\d+)\/?$/.exec(p);
+    if (download) {
+      if (!authed) return send(res, 403, { error: "Forbidden" });
+      const f = files.get(Number(download[2]));
+      if (!f) return send(res, 404, { error: "RecordNotFound" });
+      if (download[1] !== "archivos") {
+        res.writeHead(302, { location: "/archivos/" + f.id });
+        return res.end();
+      }
+      res.writeHead(200, { "content-type": f.content_type });
+      return res.end(f.content_type === "image/png" ? drawing() : "%PDF-1.4 demo");
+    }
     if (!authed) return send(res, 401, { error: "Couldn't authenticate you" });
+    const attachment = /^\/api\/v2\/attachments\/(\d+)$/.exec(p);
+    if (attachment) {
+      const f = files.get(Number(attachment[1]));
+      return f ? send(res, 200, { attachment: publicFile(f) }, extra) : send(res, 404, { error: "RecordNotFound" });
+    }
     if (req.method === "PUT" && byCookie && req.headers["x-csrf-token"] !== state.csrf) return send(res, 403, { error: "Forbidden" });
 
     const audits = /^\/api\/v2\/tickets\/(\d+)\/audits$/.exec(p);
@@ -228,8 +292,9 @@ export async function startFakeZendesk(options: { now?: number; empty?: boolean;
       const list = [
         { id: 1, author_id: t.requester_id, created_at: t.created_at, events: mine ? statusEvents("Create", 502, "open") : statusEvents("Create", statusId(t), t.status) },
         ...sorted.map((c) => ({ id: c.id, author_id: c.author_id, created_at: c.created_at, events: [{ type: "Comment", body: c.body, plain_body: c.body, public: c.public }, ...(c === mine ? statusEvents("Change", statusId(t), t.status) : [])] })),
+        ...t.changes,
       ];
-      return send(res, 200, { audits: list, next_page: null }, extra);
+      return send(res, 200, { audits: list, ...(url.searchParams.has("include") && state.sideUsers ? side : {}), next_page: null }, extra);
     }
 
     const one = /^\/api\/v2\/(tickets|requests)\/(\d+)(\/comments)?$/.exec(p);
@@ -242,7 +307,7 @@ export async function startFakeZendesk(options: { now?: number; empty?: boolean;
         const from = (Number(url.searchParams.get("page") ?? 1) - 1) * per;
         const list = [...t.comments].sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id - b.id);
         if (url.searchParams.get("sort_order") === "desc") list.reverse();
-        return send(res, 200, { comments: list.slice(from, from + per).map((c) => ({ ...c, plain_body: c.body })), users: USERS, next_page: list.length > from + per ? "mas" : null }, extra);
+        return send(res, 200, { comments: list.slice(from, from + per).map((c) => ({ ...c, plain_body: c.body, attachments: c.attachments.filter((f) => !f.inline || url.searchParams.get("include_inline_images") === "true").map(publicFile) })), users: USERS, next_page: list.length > from + per ? "mas" : null }, extra);
       }
       if (req.method === "PUT") {
         const fail = state.nextWrite;
@@ -260,6 +325,8 @@ export async function startFakeZendesk(options: { now?: number; empty?: boolean;
         state.writes.push({ id: t.id, body: b });
         if (own) Object.assign(t, { status: own.status_category, custom_status_id: own.id });
         else if (b.status !== undefined) delete t.custom_status_id;
+        const moved = (["group_id", "assignee_id"] as const).filter((k) => b[k] !== undefined && b[k] !== t[k]).map((k) => ({ type: "Change", field_name: k, previous_value: t[k], value: b[k] }));
+        if (moved.length) t.changes.push({ id: 6100 + state.writes.length, author_id: 1, created_at: tick(), events: moved });
         for (const k of ["status", "priority", "assignee_id", "group_id", "tags"] as const) if (b[k] !== undefined) Object.assign(t, { [k]: b[k] });
         const c = b.comment as { body: string; public?: boolean } | undefined;
         t.updated_at = tick();
@@ -298,6 +365,10 @@ export async function startFakeZendesk(options: { now?: number; empty?: boolean;
       const ids = MEMBERS[Number(members[1])] ?? [];
       return send(res, 200, { group_memberships: ids.map((user_id) => ({ user_id, group_id: Number(members[1]) })), users: state.sideUsers ? USERS.filter((u) => ids.includes(u.id)) : undefined, next_page: null });
     }
+    if (p === "/api/v2/tickets/show_many") {
+      const ids = url.searchParams.get("ids")?.split(",") ?? [];
+      return send(res, 200, { tickets: all.filter((t) => ids.includes(String(t.id))).map(publicTicket), ...side, next_page: null }, extra);
+    }
     if (p === "/api/v2/users/show_many") return send(res, 200, { users: USERS.filter((u) => url.searchParams.get("ids")?.split(",").includes(String(u.id))) });
     if (p === "/api/v2/custom_statuses" && state.customStatuses) return send(res, 200, { custom_statuses: STATUSES.filter((s) => !url.searchParams.has("active") || s.active) });
     if (p === "/api/v2/ticket_form_statuses" && state.customStatuses) return state.role === "end-user" ? send(res, 403, { error: "Forbidden" }) : send(res, 200, { ticket_form_statuses: FORM_STATUSES });
@@ -312,6 +383,7 @@ export async function startFakeZendesk(options: { now?: number; empty?: boolean;
     url: "http://127.0.0.1:" + (server.address() as AddressInfo).port,
     state,
     tickets,
+    files,
     add,
     /** Alguien más comenta en el ticket. */
     comment(id: number, author: number, body: string, isPublic = true) {

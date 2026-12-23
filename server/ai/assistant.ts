@@ -135,7 +135,7 @@ export function createAssistant(deps: { db: Db; sealer: Sealer; ai: Ai; tools: R
     const mine = proposals.forConversation(id);
     const today = new Intl.DateTimeFormat("es-CO", { dateStyle: "full", timeStyle: "short" }).format(new Date());
     return [
-      "Eres el asistente de DOCUM, el centro de trabajo personal de " + (user?.name || "la persona") + " para gestionar tickets de mesa de ayuda en Zendesk.",
+      "Eres el asistente de TikZen, el centro de trabajo personal de " + (user?.name || "la persona") + " para gestionar tickets de mesa de ayuda en Zendesk.",
       "Hoy es " + today + "." + (s.sprint ? " Sprint actual: " + s.sprint + "." : "") + (user ? "" : " Zendesk no está conectado: si hace falta, pide conectarlo en Conexiones."),
       "",
       "Reglas:",

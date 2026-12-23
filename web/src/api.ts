@@ -19,7 +19,7 @@ async function send(method: string, url: string, body?: unknown): Promise<Respon
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
-    throw new ApiError("DOCUM no responde. Revisa que su ventana siga abierta.", 0);
+    throw new ApiError("TikZen no responde. Revisa que su ventana siga abierta.", 0);
   }
   if (!res.ok) {
     const json = (await res.json().catch(() => ({}))) as { error?: string };

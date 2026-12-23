@@ -159,7 +159,7 @@ export function ImportDialog({ onClose }: { onClose(): void }) {
               <>
                 <label className="check">
                   <input type="checkbox" checked={changes} onChange={(e) => setChanges(e.target.checked)} />
-                  Actualizar en DOCUM los que cambiaron
+                  Actualizar en TikZen los que cambiaron
                 </label>
                 <details className="import-list" open>
                   <summary>Qué cambia</summary>
@@ -257,7 +257,7 @@ export function ImportDialog({ onClose }: { onClose(): void }) {
               </>
             ) : (
               <>
-                <Field label="Enlace de la hoja" hint="No hace falta hacerla pública. DOCUM solo la lee, nunca escribe en ella.">
+                <Field label="Enlace de la hoja" hint="No hace falta hacerla pública. TikZen solo la lee, nunca escribe en ella.">
                   <input type="url" value={url} placeholder="https://docs.google.com/spreadsheets/d/…" onChange={(e) => setUrl(e.target.value)} />
                 </Field>
                 <div className="row">
@@ -274,7 +274,7 @@ export function ImportDialog({ onClose }: { onClose(): void }) {
                       </Button>
                     }
                   >
-                    <b>Esa hoja es privada.</b> Ábrela con tu cuenta: se descarga con tus permisos, sin hacerla pública. DOCUM no lee tu contraseña; la sesión queda en un perfil de navegador aparte, solo en este equipo.
+                    <b>Esa hoja es privada.</b> Ábrela con tu cuenta: se descarga con tus permisos, sin hacerla pública. TikZen no lee tu contraseña; la sesión queda en un perfil de navegador aparte, solo en este equipo.
                   </Banner>
                 )}
               </>

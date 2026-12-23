@@ -33,7 +33,7 @@ const NAV_LOW: [Page, string, ReactNode][] = [
 
 function desktopNotice(title: string, body: string, tag: string, open: () => void) {
   if (!("Notification" in window) || Notification.permission !== "granted") return;
-  const d = new Notification(title, { body, tag: "docum-" + tag, icon: "/logo.svg" });
+  const d = new Notification(title, { body, tag: "docum-" + tag, icon: "/icono.png" });
   d.onclick = () => {
     window.focus();
     open();
@@ -78,6 +78,17 @@ function ThemeButton() {
   return <Button kind="ghost" icon={dark ? <Sun /> : <Moon />} aria-label={dark ? "Usar tema claro" : "Usar tema oscuro"} title={dark ? "Tema claro" : "Tema oscuro"} onClick={flip} />;
 }
 
+/** Hay una versión para cada tema; en pantallas angostas queda solo el símbolo. */
+function Logo() {
+  return (
+    <>
+      <img className="logo on-light" src="/logo-claro.png" alt="TikZen" width={156} height={34} />
+      <img className="logo on-dark" src="/logo-oscuro.png" alt="TikZen" width={156} height={34} />
+      <img className="logo-mark" src="/icono.png" alt="TikZen" width={34} height={34} />
+    </>
+  );
+}
+
 export function App() {
   const { page, id } = useRoute();
   const toast = useToast();
@@ -97,20 +108,20 @@ export function App() {
   }, [ready, toast]);
   const unread = state?.counts.unreadNotices ?? 0;
   useEffect(() => {
-    document.title = (unread ? "(" + unread + ") " : "") + "DOCUM";
+    document.title = (unread ? "(" + unread + ") " : "") + "TikZen";
   }, [unread]);
 
   if (!state) {
     return (
       <div className="gate">
-        <img src="/logo.svg" alt="" width={48} height={48} />
+        <Logo />
         {error ? (
           <>
-            <h1>DOCUM está cerrado para esta ventana</h1>
+            <h1>TikZen está cerrado para esta ventana</h1>
             <p>{error}</p>
           </>
         ) : (
-          <Loading label="Abriendo DOCUM" />
+          <Loading label="Abriendo TikZen" />
         )}
       </div>
     );
@@ -129,8 +140,7 @@ export function App() {
     <div className="shell">
       <aside className="nav">
         <a className="brand" href="#/inicio">
-          <img src="/logo.svg" alt="" width={30} height={30} />
-          <span>DOCUM</span>
+          <Logo />
           {state.demo && <span className="demo">Demo</span>}
         </a>
         <nav aria-label="Principal">{NAV.map(link)}</nav>
@@ -153,7 +163,7 @@ export function App() {
             Tu sesión de Zendesk venció. Ves la última copia guardada.
           </Banner>
         )}
-        {z.state === "error" && <Banner tone="warn">{z.message} DOCUM vuelve a intentar solo.</Banner>}
+        {z.state === "error" && <Banner tone="warn">{z.message} TikZen vuelve a intentar solo.</Banner>}
         {page === "inicio" && <Home state={state} />}
         {page === "tablero" && <Board state={state} />}
         {page === "drive" && <DrivePage state={state} />}

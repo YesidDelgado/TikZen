@@ -70,7 +70,7 @@ export function parseCsv(text: string): string[][] {
   let cell = "";
   let quoted = false;
   const endCell = () => {
-    // DOCUM antepone un apóstrofo a lo que parece fórmula al exportar; aquí se quita.
+    // TikZen antepone un apóstrofo a lo que parece fórmula al exportar; aquí se quita.
     row.push(cell.replace(/^'(?=[=+\-@\t\r])/, ""));
     cell = "";
   };

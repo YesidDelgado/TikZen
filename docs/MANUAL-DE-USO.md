@@ -13,17 +13,21 @@
 
 ## Tickets
 
-Hay dos vistas: **Asignados a mí** y **De mis grupos**. Puedes verlas en columnas o en lista y filtrarlas. Con Enter, el buscador consulta todo Zendesk.
+Hay tres vistas: **Asignados a mí**, **De mis grupos** y **Siguiendo**. Puedes verlas en columnas o en lista y filtrarlas. Con Enter, el buscador consulta todo Zendesk.
 
 Al abrir un ticket:
 
-- **Conversación:** muestra todo, solo lo público o solo lo interno.
+- **Conversación:** **Ver todo** trae los comentarios públicos e internos, las imágenes y los cambios de estado, grupo, responsable, prioridad y asunto, en orden. **Públicas** e **Internas** muestran solo esos comentarios. Las imágenes se ven ahí mismo; los demás archivos se abren en Zendesk.
+- **Pedir una respuesta a la IA / Resumir ticket:** abren el asistente con el pedido listo. La IA pide permiso antes de leer el ticket.
 - **Responder:** elige **Respuesta pública** o **Nota interna** antes de escribir.
 - **Enviar como / Otro estado:** los estados son los de tu cuenta y los que permite el formulario del ticket.
-- **Asignar o devolver:** elige el grupo y, si quieres, el agente. Sin agente, el ticket queda para que lo tome el grupo.
+- **Asignar a grupo / Agente:** para asignar o devolver, elige el grupo y, si quieres, el agente. Sin agente, el ticket queda para que lo tome el grupo.
 - **Registrar en bitácora:** abre el registro con los datos del ticket ya puestos.
+- **Seguir:** lo deja en la vista **Siguiendo**, sea de quien sea y aunque cambie de grupo o se resuelva, hasta que pulses **Dejar de seguir**. Es una marca de tu equipo: no cambia el ticket ni avisa a nadie en Zendesk.
 
-La prioridad se muestra, pero DOCUM no la cambia.
+Si el ticket tiene más de dos etiquetas, quedan guardadas en un botón que dice cuántas son.
+
+La prioridad se muestra, pero TikZen no la cambia.
 
 ## Aprobaciones
 
@@ -31,7 +35,7 @@ Todo cambio en Zendesk pasa por aquí. Ves el antes y el después, y decides: **
 
 ![Revisión de un cambio antes de aplicarlo, con datos ficticios](assets/aprobacion.png)
 
-- Si el ticket cambió mientras decidías, DOCUM no aplica nada y te muestra la situación nueva.
+- Si el ticket cambió mientras decidías, TikZen no aplica nada y te muestra la situación nueva.
 - Si se corta la conexión al enviar, no repite el envío. Pulsa **Verificar**: lee Zendesk y te dice si el cambio llegó.
 
 ## Asistente
@@ -58,7 +62,7 @@ Te ayuda a completar tu bitácora y tu hoja, siempre por pasos:
 1. Busca en Zendesk los días en que comentaste o cambiaste el estado de un ticket y que aún no están en la bitácora. Solo lee.
 2. Muestra un borrador por ticket y día para corregir o descartar. **Redactar con IA** es opcional y envía solo la conversación de ese ticket.
 3. Guarda en la bitácora lo que apruebas.
-4. Compara con tu hoja y prepara las filas que faltan. Las deja copiadas y abre la hoja en la celda exacta: ahí pulsas Ctrl + V. DOCUM no escribe en tu hoja.
+4. Compara con tu hoja y prepara las filas que faltan. Las deja copiadas y abre la hoja en la celda exacta: ahí pulsas Ctrl + V. TikZen no escribe en tu hoja.
 5. **Comprobar** vuelve a leer la hoja y confirma que las filas llegaron.
 
 ## Tablero
@@ -69,8 +73,8 @@ Tiene dos fuentes, **Zendesk** y **Bitácora**. Los filtros valen para todos los
 
 ## Google Drive
 
-Busca tus archivos y pide a la IA que los lea. DOCUM puede crear o actualizar solo los archivos que él mismo crea, y solo cuando tú lo pides.
+Busca tus archivos y pide a la IA que los lea. TikZen puede crear o actualizar solo los archivos que él mismo crea, y solo cuando tú lo pides.
 
 ## Usarlo desde otro asistente (MCP)
 
-Si usas Claude Code, Cursor u otro cliente con MCP, abre en él la carpeta `Docum`: el archivo `.mcp.json` lo conecta. DOCUM debe estar abierto. Ese cliente puede leer y proponer; aprobar se hace siempre en la ventana de DOCUM.
+Si usas Claude Code, Cursor u otro cliente con MCP, abre en él la carpeta `TikZen`: el archivo `.mcp.json` lo conecta. TikZen debe estar abierto. Ese cliente puede leer y proponer; aprobar se hace siempre en la ventana de TikZen.

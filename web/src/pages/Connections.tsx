@@ -70,7 +70,7 @@ function ZendeskCard({ state }: { state: AppState }) {
       />
       {way === "ventana" && (
         <>
-          <p>Se abre una ventana de Chrome o Edge con la página de Zendesk. Entras como siempre y se cierra sola. DOCUM no ve tu contraseña: solo guarda cifrada la sesión de ese sitio.</p>
+          <p>Se abre una ventana de Chrome o Edge con la página de Zendesk. Entras como siempre y se cierra sola. TikZen no ve tu contraseña: solo guarda cifrada la sesión de ese sitio.</p>
           {z.login.message && <Banner tone={z.login.running ? "info" : "bad"}>{z.login.message}</Banner>}
           <div className="row">
             {z.login.running ? (
@@ -145,7 +145,7 @@ function DriveCard({ state }: { state: AppState }) {
             <dt>Cuenta</dt>
             <dd>{[d.account?.name, d.account?.email].filter(Boolean).join(" · ")}</dd>
             <dt>Permisos</dt>
-            <dd>Leer tus archivos, y crear o actualizar solo los que cree DOCUM</dd>
+            <dd>Leer tus archivos, y crear o actualizar solo los que cree TikZen</dd>
           </dl>
           <div className="row">
             <ActionButton kind="ghost" action={() => api("POST", "/api/drive/desconectar")}>
@@ -155,7 +155,7 @@ function DriveCard({ state }: { state: AppState }) {
         </>
       ) : setup ? (
         <>
-          <p>Entras con tu cuenta en la página de Google y DOCUM nunca ve tu contraseña. Google pide que cada aplicación tenga su propio cliente; se crea una sola vez y es gratis:</p>
+          <p>Entras con tu cuenta en la página de Google y TikZen nunca ve tu contraseña. Google pide que cada aplicación tenga su propio cliente; se crea una sola vez y es gratis:</p>
           <ol className="steps">
             <li>Crea un proyecto en Google Cloud y {outside("https://console.cloud.google.com/apis/library/drive.googleapis.com", "activa la API de Google Drive")}.</li>
             <li>
@@ -362,7 +362,7 @@ export function Connections({ state }: { state: AppState }) {
           )}
         </section>
         <section className="card">
-          <h2>Usar DOCUM desde otro asistente</h2>
+          <h2>Usar TikZen desde otro asistente</h2>
           <p>
             Si ya tienes Claude Code, Cursor, VS Code u otro cliente con MCP, puede consultar tus tickets y proponer cambios con su propia IA, sin clave de API. Abre esta carpeta en el cliente: la configuración está en <code>.mcp.json</code>. Lo que proponga
             espera en Aprobaciones; ese cliente no puede aprobar.

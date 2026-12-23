@@ -76,7 +76,7 @@ export function FeedDialog({ state, entries, onClose }: { state: AppState; entri
   const noState = picked.filter((r) => !r.entry.estado.trim()).length;
   const reviewing = Boolean(found) && !saved && !gap;
   const close = () => (reviewing && edited && !leaving ? setLeaving(true) : onClose());
-  /** La hoja se abre con la sesión de Google que ya se inició en la ventana de DOCUM. */
+  /** La hoja se abre con la sesión de Google que ya se inició en la ventana de TikZen. */
   const signedIn = Boolean(linked?.sheet?.window);
   const openSheet = () => api("POST", "/api/bitacora/alimentar/abrir");
   const copy = async () => {
@@ -136,7 +136,7 @@ export function FeedDialog({ state, entries, onClose }: { state: AppState; entri
             {gap.missing.length ? (
               <>
                 <p>
-                  A <b>{gap.sheet}</b> le faltan {records(gap.missing.length)}. DOCUM no escribe en tu hoja: {signedIn ? "te la abre con tu cuenta, en la celda exacta, y ahí tú pulsas Ctrl + V." : "tú copias las filas y las pegas."}
+                  A <b>{gap.sheet}</b> le faltan {records(gap.missing.length)}. TikZen no escribe en tu hoja: {signedIn ? "te la abre con tu cuenta, en la celda exacta, y ahí tú pulsas Ctrl + V." : "tú copias las filas y las pegas."}
                 </p>
                 <ul className="feed-missing">
                   {gap.missing.map((e) => (
@@ -167,7 +167,7 @@ export function FeedDialog({ state, entries, onClose }: { state: AppState; entri
                 <input type="url" value={tab} placeholder="https://docs.google.com/spreadsheets/d/…/edit?gid=…" onChange={(e) => setTab(e.target.value)} />
               </Field>
             )}
-            {gap.different > 0 && <p className="meta">Además, {gap.different === 1 ? "1 registro tiene" : gap.different + " registros tienen"} datos distintos en la hoja y en DOCUM. Esos no se tocan; puedes revisarlos en Importar → Traer cambios.</p>}
+            {gap.different > 0 && <p className="meta">Además, {gap.different === 1 ? "1 registro tiene" : gap.different + " registros tienen"} datos distintos en la hoja y en TikZen. Esos no se tocan; puedes revisarlos en Importar → Traer cambios.</p>}
             {copied && landed === null && (
               <div className="feed-steps">
                 {copied.manual ? (

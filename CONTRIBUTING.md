@@ -1,10 +1,10 @@
-# Contribuir a DOCUM
+# Contribuir a TikZen
 
 ## Preparar el entorno
 
 ```bash
-git clone https://github.com/YesidDelgado/Docum.git
-cd Docum
+git clone https://github.com/YesidDelgado/TikZen.git
+cd TikZen
 npm install
 npm run demo
 ```
@@ -23,7 +23,7 @@ Comprueba también que:
 
 - El cambio tiene una prueba si modifica un comportamiento.
 - No lleva claves, datos reales ni capturas con información de clientes.
-- La documentación y [CHANGELOG.md](CHANGELOG.md) dicen lo que ahora hace DOCUM.
+- La documentación y [CHANGELOG.md](CHANGELOG.md) dicen lo que ahora hace TikZen.
 
 Las reglas del código y las que no se rompen están en [AGENTS.md](AGENTS.md).
 

@@ -1,8 +1,13 @@
-# DOCUM
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="web/public/logo-oscuro.png">
+    <img src="web/public/logo-claro.png" alt="TikZen" height="56">
+  </picture>
+</h1>
 
 Tu mesa de ayuda de Zendesk en un tablero local, con avisos, bitácora y la IA que prefieras. Nada cambia en Zendesk sin que lo apruebes.
 
-![Tickets de DOCUM con datos ficticios](docs/assets/tickets.png)
+![Tickets de TikZen con datos ficticios](docs/assets/tickets.png)
 
 ## Qué hace
 
@@ -10,7 +15,7 @@ Tu mesa de ayuda de Zendesk en un tablero local, con avisos, bitácora y la IA q
 | --- | --- |
 | Inicio | Qué atender primero, vencimientos, tickets sin movimiento y avisos |
 | Tablero | Indicadores y gráficos con filtros, de tus tickets de Zendesk o de tu bitácora |
-| Tickets | Asignados a mí o de mis grupos, búsqueda en todo Zendesk, notas públicas e internas, "Enviar como" con los estados de tu cuenta, y asignar o devolver a otro grupo o agente |
+| Tickets | Asignados a mí, de mis grupos o los que sigues, búsqueda en todo Zendesk, notas públicas e internas, "Enviar como" con los estados de tu cuenta, y asignar o devolver a otro grupo o agente |
 | Aprobaciones | Cada cambio con su antes y después: apruebas, editas o rechazas |
 | Asistente | Conversación con tu IA. Pide permiso para leer y solo puede proponer |
 | Avisos | Tickets nuevos, respuestas, reasignaciones, vencimientos y sesión vencida |
@@ -19,16 +24,16 @@ Tu mesa de ayuda de Zendesk en un tablero local, con avisos, bitácora y la IA q
 
 ## Instalar
 
-DOCUM funciona en tu equipo: no necesita servidor ni nube. Requiere [Node.js](https://nodejs.org) 22.18 o más reciente, [Git](https://git-scm.com) y Chrome o Edge.
+TikZen funciona en tu equipo: no necesita servidor ni nube. Requiere [Node.js](https://nodejs.org) 22.18 o más reciente, [Git](https://git-scm.com) y Chrome o Edge.
 
 ```bash
-git clone https://github.com/YesidDelgado/Docum.git
-cd Docum
+git clone https://github.com/YesidDelgado/TikZen.git
+cd TikZen
 npm install
 npm start
 ```
 
-El navegador se abre solo. Para conocerlo sin conectar nada, usa `npm run demo`: abre DOCUM con datos ficticios.
+El navegador se abre solo. Para conocerlo sin conectar nada, usa `npm run demo`: abre TikZen con datos ficticios.
 
 La guía completa, con la primera configuración y los problemas comunes, está en [docs/INSTALACION.md](docs/INSTALACION.md).
 
@@ -36,7 +41,7 @@ La guía completa, con la primera configuración y los problemas comunes, está 
 
 | Comando | Qué hace |
 | --- | --- |
-| `npm start` | Abre DOCUM. Si ya estaba abierto, muestra su ventana |
+| `npm start` | Abre TikZen. Si ya estaba abierto, muestra su ventana |
 | `npm run stop` | Lo cierra |
 | `npm run demo` | Lo abre con datos ficticios, que se borran al cerrar |
 | `npm run check` | Revisa tipos, ejecuta las pruebas y compila |

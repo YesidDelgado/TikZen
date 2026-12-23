@@ -112,7 +112,7 @@ export function createProposals(deps: { db: Db; bus: Bus; notices: Notices; conn
   const { sql } = db;
 
   // Si la aplicación se cerró a mitad de una escritura, no se sabe si llegó: queda por verificar.
-  sql.prepare("UPDATE proposals SET status='incierta', result=? WHERE status='aplicando'").run("DOCUM se cerró mientras se aplicaba. Verifica antes de repetir.");
+  sql.prepare("UPDATE proposals SET status='incierta', result=? WHERE status='aplicando'").run("TikZen se cerró mientras se aplicaba. Verifica antes de repetir.");
 
   const toRow = (r: Record<string, unknown>): Row => ({
     proposal: {

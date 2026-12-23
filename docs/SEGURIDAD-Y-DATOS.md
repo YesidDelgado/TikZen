@@ -9,10 +9,12 @@ Todo queda en la carpeta `.docum` de tu usuario, fuera de este repositorio.
 | Sesión de Zendesk, permiso de Drive y claves de IA | Cifrados (AES-256-GCM) |
 | Conversaciones con la IA | Cifradas |
 | Copia local de tickets y bitácora | Sin cifrar |
+| Tickets que sigues | Solo sus números, sin cifrar |
+| Imágenes de los comentarios | No se guardan: se traen de Zendesk al abrir el ticket |
 | Perfiles de las ventanas de Zendesk y Google | En carpetas aparte. Se borran al desconectar |
 | Clave maestra | En el llavero del sistema, no en la carpeta |
 
-Al desconectar Zendesk se borran la sesión, el perfil del navegador y los tickets guardados. La bitácora se conserva.
+Al desconectar Zendesk se borran la sesión, el perfil del navegador y los tickets guardados. La bitácora y la lista de los que sigues se conservan.
 
 ## Qué sale de tu equipo
 
@@ -31,7 +33,7 @@ No hay telemetría.
 
 ## Antes de usarlo en tu trabajo
 
-DOCUM actúa con tu usuario y tus permisos. Confirma que tu empresa permite este acceso a Zendesk, y el uso de IA con información de los tickets.
+TikZen actúa con tu usuario y tus permisos. Confirma que tu empresa permite este acceso a Zendesk, y el uso de IA con información de los tickets.
 
 ## Qué no debe subirse al repositorio
 

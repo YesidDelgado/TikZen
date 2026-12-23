@@ -1,4 +1,4 @@
-/** Habla con una instancia de DOCUM que ya esté abierta. */
+/** Habla con una instancia de TikZen que ya esté abierta. */
 import { existsSync, readFileSync } from "node:fs";
 import { runtimeFile, type Runtime } from "../server/main.ts";
 
@@ -8,7 +8,8 @@ export async function runningInstance(dataDir: string): Promise<Runtime | null> 
   try {
     const r = JSON.parse(readFileSync(file, "utf8")) as Runtime;
     const res = await fetch(r.url + "/api/salud", { signal: AbortSignal.timeout(2000) });
-    return ((await res.json()) as { product?: string }).product === "DOCUM" ? r : null;
+    // "DOCUM" es el nombre anterior: así reconoce una ventana que quedó abierta desde antes de actualizar.
+    return ["TikZen", "DOCUM"].includes(((await res.json()) as { product?: string }).product ?? "") ? r : null;
   } catch {
     return null;
   }

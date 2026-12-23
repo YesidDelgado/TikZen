@@ -1,4 +1,4 @@
-# Guía para trabajar en DOCUM
+# Guía para trabajar en TikZen
 
 Aplicación local: servidor Fastify en TypeScript (Node lo ejecuta sin compilar), interfaz React con Vite y datos en SQLite (`node:sqlite`).
 
@@ -6,7 +6,8 @@ Aplicación local: servidor Fastify en TypeScript (Node lo ejecuta sin compilar)
 - `server/app.ts`: rutas y seguridad local. `server/proposals.ts`: única puerta de escritura hacia Zendesk.
 - `server/zendesk/`: sesión, ventana de inicio y cliente. `server/ai/`: proveedores, herramientas y conversación.
 - `server/import.ts`: importa la bitácora (Excel, CSV u hoja por enlace), siempre con revisión previa. `server/google/sheet-window.ts`: hoja privada con la ventana del navegador. `shared/logstats.ts`: filtros y totales de la bitácora.
-- `server/feed.ts`: “Alimentar base”, borradores de bitácora a partir de Zendesk (solo lectura). La comparación con la hoja y las filas para pegar están en `server/import.ts`; DOCUM no escribe en esa hoja.
+- `server/feed.ts`: “Alimentar base”, borradores de bitácora a partir de Zendesk (solo lectura). La comparación con la hoja y las filas para pegar están en `server/import.ts`; TikZen no escribe en esa hoja.
+- `server/following.ts`: tickets marcados con “Seguir”. Lista local; no usa los seguidores de Zendesk.
 - `server/google/drive.ts`: OAuth y archivos de Drive. `shared/metrics.ts`: cálculos del tablero.
 - `mcp/server.ts`: servidor MCP por stdio. `web/src/`: interfaz. `demo/`: Zendesk, Google e IA ficticios.
 
@@ -21,6 +22,7 @@ Aplicación local: servidor Fastify en TypeScript (Node lo ejecuta sin compilar)
 
 ## Al cambiar algo
 
+- El nombre visible es TikZen. Los nombres internos con `docum` (carpeta `.docum`, `docum.db`, llavero, cookie y preferencias del navegador) no se cambian: de ellos dependen los datos guardados. "DOCUM DATA" es un área de la bitácora, no la aplicación.
 - El código corre con borrado de tipos: sin `enum`, sin propiedades en el constructor e importaciones con extensión `.ts`.
 - Los estados de los tickets son los de cada cuenta de Zendesk: se leen, no se escriben a mano.
 - La política de contenido prohíbe scripts y estilos en línea en el HTML.

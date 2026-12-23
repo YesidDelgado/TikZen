@@ -1,6 +1,6 @@
 /**
- * Inicio de sesión por ventana: abre el Chrome o Edge instalado con un perfil propio de DOCUM. La persona escribe
- * sus datos en la página de Zendesk (DOCUM no los ve) y, cuando hay sesión, solo se copian las cookies de ese sitio.
+ * Inicio de sesión por ventana: abre el Chrome o Edge instalado con un perfil propio de TikZen. La persona escribe
+ * sus datos en la página de Zendesk (TikZen no los ve) y, cuando hay sesión, solo se copian las cookies de ese sitio.
  * Se habla con el navegador por tubería privada: no queda ningún puerto de depuración abierto.
  */
 import { spawn, type ChildProcess } from "node:child_process";
@@ -8,11 +8,13 @@ import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import type { Readable, Writable } from "node:stream";
+import { option } from "../config.ts";
 import { domainMatches, sessionCookies, type Cookie } from "./session.ts";
 
 export function findBrowser(env: NodeJS.ProcessEnv = process.env): string | null {
   const list: string[] = [];
-  if (env.DOCUM_BROWSER) list.push(env.DOCUM_BROWSER);
+  const chosen = option("BROWSER", env);
+  if (chosen) list.push(chosen);
   if (process.platform === "win32") {
     const roots = [env.PROGRAMFILES, env["PROGRAMFILES(X86)"], env.LOCALAPPDATA].filter((r): r is string => Boolean(r));
     for (const tail of ["Google\\Chrome\\Application\\chrome.exe", "Microsoft\\Edge\\Application\\msedge.exe"]) {

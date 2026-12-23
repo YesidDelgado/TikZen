@@ -4,7 +4,7 @@ import { api, useApi } from "../api.ts";
 import { full } from "../format.ts";
 import { ActionButton, Banner, Field, Loading, Switch, useToast } from "../ui.tsx";
 
-const ACTOR = { yo: "Tú", asistente: "Asistente", mcp: "Cliente MCP", sistema: "DOCUM" };
+const ACTOR = { yo: "Tú", asistente: "Asistente", mcp: "Cliente MCP", sistema: "TikZen" };
 
 export function SettingsPage({ state }: { state: AppState }) {
   const [s, setS] = useState(state.settings);
@@ -102,7 +102,7 @@ export function SettingsPage({ state }: { state: AppState }) {
         </section>
         <section className="card">
           <h2>Actividad</h2>
-          <p className="meta">Lo último que hicieron tú, la IA y DOCUM.</p>
+          <p className="meta">Lo último que hicieron tú, la IA y TikZen.</p>
           <ul className="audit">
             {(audit.data ?? []).slice(0, 60).map((a) => (
               <li key={a.id}>

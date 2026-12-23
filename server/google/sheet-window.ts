@@ -1,6 +1,6 @@
 /**
  * Lee una hoja privada con la cuenta de la persona: abre su Chrome o Edge con un perfil aparte, ella entra en la página
- * de Google y el navegador descarga la hoja, igual que Archivo → Descargar. DOCUM no controla la ventana ni lee la
+ * de Google y el navegador descarga la hoja, igual que Archivo → Descargar. TikZen no controla la ventana ni lee la
  * contraseña o las cookies: solo espera el archivo en una carpeta propia y luego lo borra.
  */
 import { execFile, spawn, type ChildProcess } from "node:child_process";
@@ -34,12 +34,12 @@ const headless = (args: string[] = []) => args.some((a) => a.startsWith("--headl
 
 export type PasteWindow = { isOpen(): boolean; /** Falso si Google aún está guardando y la ventana sigue abierta. */ close(): Promise<boolean> };
 
-/** Abre la hoja con la sesión de la persona para que ella pegue. DOCUM no escribe ni controla la ventana. */
+/** Abre la hoja con la sesión de la persona para que ella pegue. TikZen no escribe ni controla la ventana. */
 export function openForPaste(url: string, profileDir: string, extraArgs: string[] = []): PasteWindow {
   const exe = findBrowser();
   if (!exe) throw new AppError("No encontré Chrome ni Edge.");
   const child = spawn(exe, ["--user-data-dir=" + profileDir, "--no-first-run", "--no-default-browser-check", ...extraArgs, "--new-window", url], { stdio: "ignore", windowsHide: false });
-  child.unref(); // si queda abierta, no impide cerrar DOCUM
+  child.unref(); // si queda abierta, no impide cerrar TikZen
   let open = true;
   child.once("error", () => (open = false));
   child.once("exit", () => (open = false));
@@ -58,7 +58,7 @@ export function openForPaste(url: string, profileDir: string, extraArgs: string[
   };
 }
 
-/** Las descargas de este perfil van a la carpeta de DOCUM, sin preguntar. */
+/** Las descargas de este perfil van a la carpeta de TikZen, sin preguntar. */
 async function prepare(profileDir: string, downloads: string) {
   await rm(downloads, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   await mkdir(downloads, { recursive: true, mode: 0o700 });
@@ -99,7 +99,7 @@ export async function downloadWithWindow(o: SheetWindowOptions): Promise<Buffer>
       if (data) return data;
       if (o.signal.aborted) throw new AppError("Cancelaste la lectura de la hoja.", 409);
       if (failed) throw new AppError("No se pudo abrir el navegador.");
-      if (closed) throw new AppError("La ventana se cerró antes de descargar la hoja. Si dejaste abierta otra ventana de Google de DOCUM, ciérrala e inténtalo de nuevo.", 409);
+      if (closed) throw new AppError("La ventana se cerró antes de descargar la hoja. Si dejaste abierta otra ventana de Google de TikZen, ciérrala e inténtalo de nuevo.", 409);
       if (Date.now() > deadline) throw new AppError("La hoja no se descargó a tiempo. Revisa que tu cuenta pueda abrirla y que tu empresa permita descargarla.", 409);
       await wait(400);
     }

@@ -1,20 +1,86 @@
-import { ArrowRightLeft, BookPlus, Check, ChevronUp, ExternalLink, Eye, Lock, Paperclip, Sparkles } from "lucide-react";
+import { Bookmark, BookmarkCheck, BookPlus, Check, ChevronUp, ExternalLink, Eye, Lock, Paperclip, ScrollText, Sparkles, Tags } from "lucide-react";
 import { useId, useRef, useState } from "react";
-import { STATUS_LABEL, statusesFor, type AppState, type AssignAgent, type AssignGroup, type LogInput, type Proposal, type TicketChanges, type TicketDetail, type TicketStatus } from "../../../shared/types.ts";
+import { STATUS_LABEL, statusesFor, type AppState, type AssignAgent, type AssignGroup, type LogInput, type Proposal, type TicketChanges, type TicketDetail, type TicketEvent, type TicketFile, type TicketStatus } from "../../../shared/types.ts";
 import { api, useApi } from "../api.ts";
 import { ago, full, size, today } from "../format.ts";
 import { askAssistant, go } from "../nav.ts";
 import { LiveProposal, ProposalCard } from "../Proposal.tsx";
-import { Banner, Button, Dialog, errText, Field, Loading, PriorityTag, Segmented, StatusPill, useToast } from "../ui.tsx";
+import { ActionButton, Banner, Button, Dialog, errText, Field, Loading, PriorityTag, Segmented, StatusPill, useToast } from "../ui.tsx";
 import { LogForm } from "./LogForm.tsx";
 import { Deadline } from "./Tickets.tsx";
 
 type Shown = "todo" | "publicas" | "internas";
 const ROLE = { yo: "Tú", agente: "Agente", solicitante: "Solicitante" };
 
+/** Las imágenes se ven aquí mismo; los demás archivos se abren en Zendesk. */
+function File({ file: f }: { file: TicketFile }) {
+  const [failed, setFailed] = useState(false);
+  const picture = f.image && !failed;
+  const body = picture ? (
+    <img src={"/api/adjuntos/" + f.id} alt={f.name} loading="lazy" onError={() => setFailed(true)} />
+  ) : (
+    <>
+      <Paperclip /> {f.name} <span className="meta">{size(f.size)}</span>
+    </>
+  );
+  return (
+    <li className={picture ? "picture" : undefined}>
+      {f.url ? (
+        <a href={f.url} target="_blank" rel="noreferrer" title={"Abrir " + f.name}>
+          {body}
+        </a>
+      ) : (
+        body
+      )}
+    </li>
+  );
+}
+
+function EventLine({ event: e }: { event: TicketEvent }) {
+  return (
+    <li className="event">
+      <span>
+        <strong>{e.author}</strong> · <time title={full(e.at)}>{ago(e.at)}</time>
+      </span>
+      {e.changes.map((c, i) => (
+        <span key={i}>
+          {c.what}: {c.from !== null && <>{c.from} → </>}
+          <b>{c.to}</b>
+        </span>
+      ))}
+    </li>
+  );
+}
+
+/** Pocas etiquetas se ven; muchas se guardan detrás de un botón para dejarle el espacio a la conversación. */
+const FEW_TAGS = 2;
+function TagList({ tags }: { tags: string[] }) {
+  const [open, setOpen] = useState(false);
+  const all = open || tags.length <= FEW_TAGS;
+  return (
+    <>
+      {all &&
+        tags.map((x) => (
+          <span key={x} className="tag">
+            {x}
+          </span>
+        ))}
+      {tags.length > FEW_TAGS && (
+        <button type="button" className="tag tag-more" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <Tags /> {open ? "Ocultar etiquetas" : tags.length + " etiquetas"}
+        </button>
+      )}
+    </>
+  );
+}
+
 export function TicketPanel({ id, state, onClose }: { id: number; state: AppState; onClose(): void }) {
   const { data: d, error, reload } = useApi<TicketDetail>("/api/tickets/" + id, "tickets");
   const { data: open } = useApi<Proposal[]>("/api/propuestas?ver=pendientes", "propuestas");
+  const agent = state.zendesk.user?.role !== "end-user";
+  const events = useApi<TicketEvent[]>(agent ? "/api/tickets/" + id + "/eventos" : null, "tickets");
+  const following = useApi<number[]>("/api/tickets/siguiendo", "tickets");
+  const followed = following.data?.includes(id) ?? false;
   const [review, setReview] = useState<number | null>(null);
   const [shown, setShown] = useState<Shown>(() => (localStorage.getItem("docum.notas") as Shown | null) ?? "todo");
   const [log, setLog] = useState<LogInput | null>(null);
@@ -23,6 +89,8 @@ export function TicketPanel({ id, state, onClose }: { id: number; state: AppStat
   const comments = d?.comments ?? [];
   const publicCount = comments.filter((c) => c.public).length;
   const visible = comments.filter((c) => shown === "todo" || c.public === (shown === "publicas"));
+  // "Ver todo" intercala los cambios del ticket con los comentarios, en orden, como Zendesk.
+  const thread = [...visible.map((comment) => ({ at: comment.createdAt, comment, event: null })), ...(shown === "todo" ? (events.data ?? []) : []).map((event) => ({ at: event.at, comment: null, event }))].sort((a, b) => a.at.localeCompare(b.at));
 
   return (
     <Dialog
@@ -34,6 +102,14 @@ export function TicketPanel({ id, state, onClose }: { id: number; state: AppStat
           <p className="meta">
             Ticket #{id}
             {t && " · creado " + ago(t.createdAt)}
+            {t && (
+              <>
+                {" · "}
+                <a href={t.url} target="_blank" rel="noreferrer">
+                  Ver en Zendesk <ExternalLink />
+                </a>
+              </>
+            )}
           </p>
           <h2>{t?.subject ?? "Cargando…"}</h2>
         </>
@@ -63,20 +139,14 @@ export function TicketPanel({ id, state, onClose }: { id: number; state: AppStat
                   <span className="meta">Grupo</span> {t.group}
                 </span>
               )}
-              {t.tags.map((x) => (
-                <span key={x} className="tag">
-                  {x}
-                </span>
-              ))}
+              <TagList tags={t.tags} />
             </div>
-            <div className="row wrap">
-              {t.status !== "closed" && state.zendesk.user?.role !== "end-user" && (
-                <Button icon={<ArrowRightLeft />} onClick={() => document.getElementById("asignar-grupo")?.focus()}>
-                  Asignar o devolver
-                </Button>
-              )}
+            <div className="row wrap ticket-actions">
               <Button icon={<Sparkles />} disabled={!state.ai} title={state.ai ? undefined : "Conecta una IA primero"} onClick={() => askAssistant("Revisa el ticket #" + id + ", explícame qué necesita y propón una respuesta.")}>
                 Pedir una respuesta a la IA
+              </Button>
+              <Button icon={<ScrollText />} disabled={!state.ai} title={state.ai ? undefined : "Conecta una IA primero"} onClick={() => askAssistant("Resume el ticket #" + id + " en pocas líneas: qué pide, qué se ha hecho, en qué va y qué falta. Solo el resumen, sin proponer cambios.")}>
+                Resumir ticket
               </Button>
               <Button
                 icon={<BookPlus />}
@@ -97,9 +167,17 @@ export function TicketPanel({ id, state, onClose }: { id: number; state: AppStat
               >
                 Registrar en bitácora
               </Button>
-              <a className="btn btn-ghost" href={t.url} target="_blank" rel="noreferrer">
-                <ExternalLink /> <span>Ver en Zendesk</span>
-              </a>
+              {agent && (
+                <ActionButton
+                  icon={followed ? <BookmarkCheck /> : <Bookmark />}
+                  className={followed ? "followed" : ""}
+                  disabled={!following.data}
+                  title={followed ? "Quitarlo de Siguiendo" : "Tenerlo a mano en Tickets → Siguiendo. No cambia nada en Zendesk"}
+                  action={() => api("PUT", "/api/tickets/" + id + "/seguir", { seguir: !followed })}
+                >
+                  {followed ? "Dejar de seguir" : "Seguir"}
+                </ActionButton>
+              )}
             </div>
             {waiting.map((p) => (
               <ProposalCard key={p.id} proposal={p} onDone={reload} />
@@ -122,8 +200,9 @@ export function TicketPanel({ id, state, onClose }: { id: number; state: AppStat
             </div>
             {d.truncated && <Banner>Se muestran los últimos {comments.length} comentarios. Los anteriores están en Zendesk.</Banner>}
             {!visible.length && <p className="meta">{shown === "publicas" ? "Este ticket no tiene respuestas públicas." : shown === "internas" ? "Este ticket no tiene notas internas." : "Este ticket no tiene comentarios."}</p>}
+            {shown === "todo" && events.error && <p className="meta">No se pudieron traer los cambios de estado, grupo y responsable. Los comentarios están completos.</p>}
             <ol className="thread">
-              {visible.map((c) => (
+              {thread.map(({ comment: c, event }) => event ? <EventLine key={"e" + event.id} event={event} /> : (
                 <li key={c.id} className={"comment from-" + c.role + (c.public ? "" : " internal")}>
                   <header>
                     <strong>{c.author}</strong>
@@ -134,13 +213,11 @@ export function TicketPanel({ id, state, onClose }: { id: number; state: AppStat
                       {c.public ? <Eye /> : <Lock />} {c.public ? "Pública" : "Interna"}
                     </span>
                   </header>
-                  <p>{c.body || "(sin texto)"}</p>
+                  {(c.body || !c.attachments.length) && <p>{c.body || "(sin texto)"}</p>}
                   {c.attachments.length > 0 && (
                     <ul className="files">
-                      {c.attachments.map((a, i) => (
-                        <li key={i}>
-                          <Paperclip /> {a.name} <span className="meta">{size(a.size)}</span>
-                        </li>
+                      {c.attachments.map((a) => (
+                        <File key={a.id} file={a} />
                       ))}
                     </ul>
                   )}
@@ -210,7 +287,7 @@ function Composer({ detail, state, onReview }: { detail: TicketDetail; state: Ap
         />
       )}
       <textarea
-        rows={4}
+        rows={3}
         value={body}
         aria-label={isPublic ? "Respuesta pública" : "Nota interna"}
         placeholder={isPublic ? "Escribe la respuesta para " + t.requester : "Escribe una nota que solo verá el equipo"}

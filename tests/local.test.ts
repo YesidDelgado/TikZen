@@ -45,10 +45,10 @@ test("cancelar la ventana la cierra sin guardar nada", { skip: !findBrowser() &&
   assert.match(w.docum.connection.status().login.message ?? "", /Cancelaste/);
 });
 
-test("con DOCUM cerrado, MCP muestra sus herramientas y al usarlas pide abrirlo", async () => {
+test("con TikZen cerrado, MCP muestra sus herramientas y al usarlas pide abrirlo", async () => {
   const w = await world({ connect: false });
   const client = new Client({ name: "prueba", version: "1" });
-  await client.connect(new StdioClientTransport({ command: process.execPath, args: [path.join(import.meta.dirname, "../mcp/server.ts")], env: { ...(process.env as Record<string, string>), DOCUM_DATA_DIR: path.join(w.config.dataDir, "cerrado") } }));
+  await client.connect(new StdioClientTransport({ command: process.execPath, args: [path.join(import.meta.dirname, "../mcp/server.ts")], env: { ...(process.env as Record<string, string>), TIKZEN_DATA_DIR: path.join(w.config.dataDir, "cerrado") } }));
   try {
     const { tools } = await client.listTools();
     assert.deepEqual(tools.map((t) => t.name).sort(), Object.keys(createTools({} as ToolDeps)).sort());
@@ -78,7 +78,7 @@ test("si el puerto está ocupado usa el siguiente y no toca al otro; MCP funcion
     await app.docum.sync.run();
 
     const client = new Client({ name: "prueba", version: "1" });
-    await client.connect(new StdioClientTransport({ command: process.execPath, args: [path.join(import.meta.dirname, "../mcp/server.ts")], env: { ...(process.env as Record<string, string>), DOCUM_DATA_DIR: dataDir } }));
+    await client.connect(new StdioClientTransport({ command: process.execPath, args: [path.join(import.meta.dirname, "../mcp/server.ts")], env: { ...(process.env as Record<string, string>), TIKZEN_DATA_DIR: dataDir } }));
     const { tools } = await client.listTools();
     assert.ok(tools.some((t) => t.name === "ver_ticket"));
     const read = await client.callTool({ name: "ver_ticket", arguments: { ticket: 90110 } });

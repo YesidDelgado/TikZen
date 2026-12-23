@@ -1,6 +1,6 @@
 /**
  * Google Drive con la cuenta de la persona, por la vía oficial: OAuth para aplicaciones de escritorio con PKCE.
- * La contraseña se escribe solo en la página de Google. Permisos: leer archivos y crear o actualizar los que crea DOCUM.
+ * La contraseña se escribe solo en la página de Google. Permisos: leer archivos y crear o actualizar los que crea TikZen.
  */
 import { createHash, randomBytes } from "node:crypto";
 import { createServer, type Server } from "node:http";
@@ -197,7 +197,7 @@ export function createDrive(deps: { config: Config; db: Db; secrets: Secrets; bu
           res.writeHead(status, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-security-policy": "default-src 'none'", "referrer-policy": "no-referrer", connection: "close" });
           res.end(page(title, text));
         };
-        if (url.pathname !== "/" || used || url.searchParams.get("state") !== state) return reply(404, "Página no encontrada", "Vuelve a DOCUM.");
+        if (url.pathname !== "/" || used || url.searchParams.get("state") !== state) return reply(404, "Página no encontrada", "Vuelve a TikZen.");
         used = true;
         const code = url.searchParams.get("code");
         if (!code) {
@@ -206,11 +206,11 @@ export function createDrive(deps: { config: Config; db: Db; secrets: Secrets; bu
         }
         finish(code, verifier, redirect, c).then(
           () => {
-            reply(200, "Google Drive quedó conectado", "Puedes cerrar esta pestaña y volver a DOCUM.");
+            reply(200, "Google Drive quedó conectado", "Puedes cerrar esta pestaña y volver a TikZen.");
             endLogin(null);
           },
           (e: unknown) => {
-            reply(200, "No se conectó", "Vuelve a DOCUM para ver qué pasó.");
+            reply(200, "No se conectó", "Vuelve a TikZen para ver qué pasó.");
             endLogin(errorText(e));
           },
         );
@@ -289,7 +289,7 @@ export function createDrive(deps: { config: Config; db: Db; secrets: Secrets; bu
       const known = db.getSetting<Record<string, string>>("google.bitacoras") ?? {};
       const boundary = "docum-" + randomBytes(12).toString("hex");
       const upload = (fileId: string | null) => {
-        const meta = fileId ? {} : { name: "Bitácora DOCUM" + (sprint ? " - Sprint " + sprint : ""), mimeType: SHEET };
+        const meta = fileId ? {} : { name: "Bitácora TikZen" + (sprint ? " - Sprint " + sprint : ""), mimeType: SHEET };
         const body = ["--" + boundary, "content-type: application/json; charset=UTF-8", "", JSON.stringify(meta), "--" + boundary, "content-type: text/csv; charset=UTF-8", "", logbook.csv({ sprint: sprint ?? "" }, ","), "--" + boundary + "--", ""].join("\r\n");
         return json("/upload/drive/v3/files" + (fileId ? "/" + fileId : "") + "?uploadType=multipart&fields=" + FIELDS, { method: fileId ? "PATCH" : "POST", headers: { "content-type": "multipart/related; boundary=" + boundary }, body });
       };

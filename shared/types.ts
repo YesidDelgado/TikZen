@@ -75,8 +75,14 @@ export type TicketComment = {
   public: boolean;
   body: string;
   createdAt: string;
-  attachments: { name: string; size: number }[];
+  attachments: TicketFile[];
 };
+
+/** `url` abre el archivo en Zendesk con el navegador; las imágenes además se ven dentro de TikZen. */
+export type TicketFile = { id: number; name: string; size: number; image: boolean; url: string | null };
+
+/** Un cambio del ticket que no es un comentario: estado, grupo, responsable, prioridad o asunto. */
+export type TicketEvent = { id: number; at: string; author: string; changes: { what: string; from: string | null; to: string }[] };
 
 export type TicketDetail = { ticket: Ticket; comments: TicketComment[]; truncated: boolean };
 
@@ -139,7 +145,7 @@ export type SheetGap = {
   sheet: string;
   /** `old`: de una fecha anterior a la última de la hoja. */
   missing: (LogEntry & { old: boolean })[];
-  /** Están en ambos lados con datos distintos: DOCUM no los toca. */
+  /** Están en ambos lados con datos distintos: TikZen no los toca. */
   different: number;
   /** Ya se conoce el enlace directo a esa pestaña. */
   direct: boolean;
@@ -199,7 +205,7 @@ export type Notice = {
 export type AuditEntry = { id: number; at: string; actor: ProposalSource | "sistema"; action: string; detail: string; ticketId: number | null };
 
 /** Tickets pedidos en el momento para una pestaña, sin cambiar los que se siguen. */
-export type TicketScope = { list: Ticket[]; /** Zendesk entrega como máximo 1.000 activos. */ truncated: boolean; noGroups: boolean };
+export type TicketScope = { list: Ticket[]; /** Zendesk entrega como máximo 1.000 activos. */ truncated: boolean; noGroups: boolean; /** Seguidos que Zendesk ya no entrega: borrados o sin permiso. */ missing?: number[] };
 
 export type ZendeskStatus = {
   baseUrl: string;

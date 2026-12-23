@@ -1,5 +1,5 @@
 /** Cliente de la API de Zendesk con la sesión de la persona. Toda escritura pasa por `updateTicket`. */
-import { STATUS_LABEL, STATUS_ORDER, type AssignAgent, type AssignGroup, type Priority, type StatusOption, type Ticket, type TicketChanges, type TicketComment, type TicketDetail, type TicketScope, type TicketStatus } from "../../shared/types.ts";
+import { PRIORITY_LABEL, STATUS_LABEL, STATUS_ORDER, type AssignAgent, type AssignGroup, type Priority, type StatusOption, type Ticket, type TicketChanges, type TicketComment, type TicketDetail, type TicketEvent, type TicketScope, type TicketStatus } from "../../shared/types.ts";
 import { cookieHeader, mergeSetCookie, type ZendeskSession } from "./session.ts";
 
 export type ZendeskErrorKind = "sesion" | "permiso" | "no-existe" | "conflicto" | "limite" | "validacion" | "red" | "servidor";
@@ -23,11 +23,17 @@ export type TicketHistory = { mine: { at: string; note: string }[]; statuses: { 
 type Raw = Record<string, unknown>;
 type Names = { users: Map<number, string>; groups: Map<number, string>; organizations: Map<number, string> };
 
-const UA = "DOCUM/1.0";
+const UA = "TikZen/1.0";
 const PAGE = 100;
 /** Cuánto historial de resueltos se guarda: el tablero compara 30 días con los 30 anteriores. */
 const SOLVED_WINDOW_MS = 60 * 86_400_000;
 const MAX_COMMENT_PAGES = 5;
+/** Un ticket admite 5.000 comentarios. */
+export const ALL_COMMENT_PAGES = 50;
+const MAX_IMAGE = 15_000_000;
+const IMAGE = /^image\/(png|jpeg|gif|webp)$/;
+/** Dónde guarda Zendesk los archivos, además de la dirección de la cuenta. */
+const FILE_HOST = /\.(zendesk|zdusercontent|zdassets)\.com$/;
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 const num = (v: unknown): number | null => (typeof v === "number" ? v : null);
@@ -274,6 +280,17 @@ export function createZendesk(deps: ZendeskDeps) {
     return mapTicket(withMetrics([res.ticket as Raw], res)[0], namesFrom(res), base(), known());
   }
 
+  /** Varios tickets por su número. Zendesk omite los que no existen o no se pueden ver. */
+  async function ticketsById(m: Me, ids: number[]): Promise<Ticket[]> {
+    if (!isAgent(m)) throw new ZendeskError("permiso", "Hace falta una cuenta de agente para seguir tickets.");
+    const out: Ticket[] = [];
+    for (let i = 0; i < ids.length; i += 100) {
+      const res = await request("GET", "/api/v2/tickets/show_many.json?ids=" + ids.slice(i, i + 100).join(",") + "&include=" + INCLUDE);
+      out.push(...withMetrics((res.tickets as Raw[]) ?? [], res).map((r) => mapTicket(r, namesFrom(res), base(), known())));
+    }
+    return out;
+  }
+
   /** Estados propios de la cuenta, en el orden en que se muestran. Vacío si la cuenta no los usa. */
   async function statuses(m: Me): Promise<StatusOption[]> {
     const optional = (e: unknown): Raw => {
@@ -304,7 +321,7 @@ export function createZendesk(deps: ZendeskDeps) {
     let more = true;
     for (let page = 1; more && page <= pages; page++) {
       const root = isAgent(m) ? "/api/v2/tickets/" : "/api/v2/requests/";
-      const res = await request("GET", root + ticket.id + "/comments.json?include=users&sort_order=desc&per_page=" + limit + "&page=" + page);
+      const res = await request("GET", root + ticket.id + "/comments.json?include=users" + (isAgent(m) ? "&include_inline_images=true" : "") + "&sort_order=desc&per_page=" + limit + "&page=" + page);
       list.push(...readComments(res, m));
       more = Boolean(res.next_page);
     }
@@ -326,14 +343,109 @@ export function createZendesk(deps: ZendeskDeps) {
         public: c.public !== false,
         body: (str(c.plain_body) || str(c.body)).replace(/&nbsp;/g, " ").trim(),
         createdAt: str(c.created_at),
-        attachments: ((c.attachments as Raw[]) ?? []).map((a) => ({ name: str(a.file_name), size: Number(a.size) || 0 })),
+        attachments: ((c.attachments as Raw[]) ?? []).filter((a) => a.deleted !== true).map((a) => ({
+          id: Number(a.id),
+          name: str(a.file_name),
+          size: Number(a.size) || 0,
+          image: IMAGE.test(str(a.content_type)),
+          url: /^https:\/\//.test(str(a.content_url)) || (base() && str(a.content_url).startsWith(base() + "/")) ? str(a.content_url) : null,
+        })),
       };
     });
   }
 
-  async function detail(m: Me, id: number): Promise<TicketDetail> {
+  /** Una imagen de un comentario. La sesión solo se envía a la dirección de la cuenta, nunca al sitio donde está el archivo. */
+  async function image(id: number): Promise<{ type: string; data: Buffer }> {
+    const a = (await request("GET", "/api/v2/attachments/" + id + ".json")).attachment as Raw | undefined;
+    const no = (why: string) => new ZendeskError("validacion", why);
+    if (!a || a.deleted === true || a.malware_scan_result === "malware_found" || !IMAGE.test(str(a.content_type))) throw no("Esa imagen no se puede mostrar.");
+    if (Number(a.size) > MAX_IMAGE) throw no("La imagen es demasiado grande para mostrarla aquí.");
+    const session = deps.session();
+    if (!session) throw new ZendeskError("sesion", "Zendesk no está conectado.");
+    let url = str(a.content_url);
+    for (let hop = 0; hop < 5; hop++) {
+      if (!URL.canParse(url)) break;
+      const u = new URL(url);
+      const own = u.origin === session.baseUrl;
+      if (!own && (u.protocol !== "https:" || !FILE_HOST.test(u.hostname))) break;
+      const headers: Record<string, string> = { accept: "image/*", "user-agent": UA };
+      if (own && session.kind === "oauth") headers.authorization = "Bearer " + session.token;
+      else if (own && session.kind === "cookies") headers.cookie = cookieHeader(session.cookies);
+      let res: Response;
+      try {
+        res = await fetch(u, { headers, redirect: "manual", signal: AbortSignal.timeout(timeoutMs) });
+        if (res.status >= 300 && res.status < 400) {
+          url = new URL(res.headers.get("location") ?? "", u).href;
+          await res.body?.cancel();
+          continue;
+        }
+        const type = (res.headers.get("content-type") ?? "").split(";")[0].trim();
+        if (!res.ok || !IMAGE.test(type) || Number(res.headers.get("content-length")) > MAX_IMAGE) {
+          await res.body?.cancel();
+          break;
+        }
+        const data = Buffer.from(await res.arrayBuffer());
+        if (data.length > MAX_IMAGE) break;
+        return { type, data };
+      } catch {
+        throw new ZendeskError("red", "No se pudo descargar la imagen.");
+      }
+    }
+    throw no("Zendesk no entregó la imagen.");
+  }
+
+  /** Cambios de estado, grupo, responsable, prioridad y asunto, como los eventos que muestra Zendesk. */
+  async function events(m: Me, id: number, groups: AssignGroup[] = []): Promise<TicketEvent[]> {
+    if (!isAgent(m)) return [];
+    const audits: Raw[] = [];
+    const users = new Map<number, string>();
+    const groupNames = new Map(groups.map((g) => [g.id, g.name]));
+    for (let page = 1; page <= MAX_COMMENT_PAGES; page++) {
+      const res = await request("GET", "/api/v2/tickets/" + id + "/audits.json?include=users,groups&sort_order=desc&per_page=100&page=" + page);
+      audits.push(...((res.audits as Raw[]) ?? []));
+      const names = namesFrom(res);
+      names.users.forEach((v, k) => users.set(k, v));
+      names.groups.forEach((v, k) => groupNames.set(k, v));
+      if (!res.next_page) break;
+    }
+    const changes = (a: Raw) => ((a.events as Raw[]) ?? []).filter((e) => e.type === "Change");
+    const people = new Set<number>();
+    for (const a of audits) {
+      const list = changes(a);
+      if (list.length) people.add(Number(a.author_id));
+      for (const e of list) if (e.field_name === "assignee_id") [e.value, e.previous_value].forEach((v) => people.add(Number(v)));
+    }
+    const unknown = [...people].filter((x) => x > 0 && !users.has(x)).slice(0, 100);
+    if (unknown.length) namesFrom(await request("GET", "/api/v2/users/show_many.json?ids=" + unknown.join(",")).catch(() => ({}))).users.forEach((v, k) => users.set(k, v));
+    const show: Record<string, [string, (v: unknown) => string | null]> = {
+      custom_status_id: ["Estado", (v) => known().find((s) => s.id === Number(v))?.label ?? null],
+      status: ["Estado", (v) => STATUS_LABEL[str(v) as TicketStatus] ?? null],
+      group_id: ["Grupo", (v) => (v ? (groupNames.get(Number(v)) ?? "Otro grupo") : "Sin grupo")],
+      assignee_id: ["Responsable", (v) => (v ? (users.get(Number(v)) ?? "Otra persona") : "Nadie")],
+      priority: ["Prioridad", (v) => (v ? (PRIORITY_LABEL[str(v) as Priority] ?? null) : "Sin prioridad")],
+      subject: ["Asunto", (v) => str(v) || null],
+    };
+    return audits
+      .map((a): TicketEvent => {
+        const list = changes(a);
+        const own = list.some((e) => e.field_name === "custom_status_id" && show.custom_status_id[1](e.value));
+        const out = list.flatMap((e) => {
+          const field = str(e.field_name);
+          if (!Object.hasOwn(show, field) || (field === "status" && own)) return [];
+          const [what, name] = show[field];
+          const to = name(e.value);
+          return to === null ? [] : [{ what, from: e.previous_value === undefined ? null : name(e.previous_value), to }];
+        });
+        const author = Number(a.author_id);
+        return { id: Number(a.id), at: str(a.created_at), author: author > 0 ? (users.get(author) ?? "Otra persona") : "Zendesk (automático)", changes: out.filter((c) => c.from !== c.to) };
+      })
+      .filter((e) => e.changes.length)
+      .sort((a, b) => a.at.localeCompare(b.at) || a.id - b.id);
+  }
+
+  async function detail(m: Me, id: number, pages = MAX_COMMENT_PAGES): Promise<TicketDetail> {
     const ticket = await getTicket(m, id);
-    const { list, truncated } = await comments(m, ticket, PAGE, MAX_COMMENT_PAGES);
+    const { list, truncated } = await comments(m, ticket, PAGE, pages);
     return { ticket, comments: list, truncated };
   }
 
@@ -450,7 +562,7 @@ export function createZendesk(deps: ZendeskDeps) {
     };
   }
 
-  return { me, statuses, listTickets, groupTickets, getTicket, comments, detail, search, workedTickets, history, assignableGroups, groupAgents, views, updateTicket, resetToken: () => void (csrf = null) };
+  return { me, statuses, listTickets, groupTickets, getTicket, comments, detail, search, workedTickets, history, image, events, ticketsById, assignableGroups, groupAgents, views, updateTicket, resetToken: () => void (csrf = null) };
 }
 
 export type Zendesk = ReturnType<typeof createZendesk>;

@@ -8,14 +8,14 @@ try {
   const config = loadConfig();
   const other = await runningInstance(config.dataDir);
   if (other && (await control(other, "abrir"))) {
-    console.log("DOCUM ya estaba abierto en " + other.url);
+    console.log("TikZen ya estaba abierto en " + other.url);
   } else {
     await ensureBuilt();
     const { url, stop } = await start(config);
-    console.log("\n  DOCUM está listo en " + url + "\n  Datos: " + config.dataDir + "\n\n  Deja esta ventana abierta. Para detenerlo: Ctrl + C.\n");
+    console.log("\n  TikZen está listo en " + url + "\n  Datos: " + config.dataDir + "\n\n  Deja esta ventana abierta. Para detenerlo: Ctrl + C.\n");
     for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, () => void stop().then(() => process.exit(0)));
   }
 } catch (e) {
-  console.error("\nDOCUM no pudo iniciar: " + errorText(e) + "\n");
+  console.error("\nTikZen no pudo iniciar: " + errorText(e) + "\n");
   process.exitCode = 1;
 }

@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "docum": {
+    "tikzen": {
       "command": "node",
       "args": ["mcp/server.ts"]
     }

@@ -1,11 +1,11 @@
-import { Columns3, ExternalLink, Eye, Rows3, Search, User, Users } from "lucide-react";
+import { Bookmark, Columns3, ExternalLink, Eye, Rows3, Search, User, Users } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { isOpen, solvedOn } from "../../../shared/metrics.ts";
 import { PRIORITY_LABEL, STATUS_ORDER, type AppState, type Priority, type Ticket, type TicketScope } from "../../../shared/types.ts";
 import { api, useApi } from "../api.ts";
 import { ago, full } from "../format.ts";
 import { go } from "../nav.ts";
-import { Banner, Button, Empty, errText, Loading, PriorityTag, Segmented, StatusPill } from "../ui.tsx";
+import { ActionButton, Banner, Button, Empty, errText, Loading, PriorityTag, Segmented, StatusPill } from "../ui.tsx";
 import { TicketPanel } from "./TicketPanel.tsx";
 
 /** Aquí solo interesan los resueltos recientes; el resto del historial es para el tablero. */
@@ -26,8 +26,8 @@ export function Deadline({ ticket: t }: { ticket: Ticket }) {
 
 /** Quién tiene el ticket. */
 const holder = (t: Ticket) => (t.assigneeId === null ? "Sin asignar" : (t.assignee ?? "Otra persona"));
-type View = "mios" | "grupos" | "vista";
-const VIEW_TEXT: Record<View, string> = { mios: "Asignados a ti", grupos: "De tus grupos, los tenga quien los tenga", vista: "De la vista elegida en Ajustes" };
+type View = "mios" | "grupos" | "vista" | "siguiendo";
+const VIEW_TEXT: Record<View, string> = { mios: "Asignados a ti", grupos: "De tus grupos, los tenga quien los tenga", vista: "De la vista elegida en Ajustes", siguiendo: "Los que marcaste con Seguir" };
 
 function Card({ t, who }: { t: Ticket; who: boolean }) {
   return (
@@ -93,13 +93,17 @@ export function Tickets({ state, openId }: { state: AppState; openId: number | n
   const own = state.settings.scope;
   const me = state.zendesk.user?.id;
   const agent = Boolean(state.zendesk.user) && state.zendesk.user?.role !== "end-user";
-  const views: View[] = own === "vista" ? ["mios", "grupos", "vista"] : ["mios", "grupos"];
+  const views: View[] = own === "vista" ? ["mios", "grupos", "siguiendo", "vista"] : ["mios", "grupos", "siguiendo"];
   const [picked, setPicked] = useState(() => localStorage.getItem("docum.tickets") as View | null);
   const view: View = agent && picked && views.includes(picked) ? picked : own;
   // Lo que ya se sigue sale de la copia local; lo demás se pide a Zendesk al abrir la pestaña.
   const local = view === own || (view === "mios" && own === "grupos");
   const followed = useApi<Ticket[]>(local ? "/api/tickets" : null, "tickets");
-  const other = useApi<TicketScope>(local ? null : "/api/tickets/alcance?ver=" + view, "tickets");
+  const other = useApi<TicketScope>(local ? null : view === "siguiendo" ? "/api/tickets/siguiendo/lista" : "/api/tickets/alcance?ver=" + view, "tickets");
+  const marked = useApi<number[]>(agent ? "/api/tickets/siguiendo" : null, "tickets");
+  // En estas dos hay tickets de varias personas y grupos.
+  const mixed = view === "grupos" || view === "siguiendo";
+  const missing = (view === "siguiendo" && other.data?.missing) || [];
   const error = local ? followed.error : other.error;
   const data = useMemo(() => (!local ? other.data?.list : view === "mios" && agent ? followed.data?.filter((t) => t.assigneeId === me) : followed.data), [local, view, agent, me, followed.data, other.data]);
   const [person, setPerson] = useState("");
@@ -111,14 +115,14 @@ export function Tickets({ state, openId }: { state: AppState; openId: number | n
   const shown = useMemo(() => {
     const words = text.toLowerCase().split(/\s+/).filter(Boolean);
     return (data ?? []).filter((t) => {
-      if (!isOpen(t) && Date.now() - solvedOn(t)! > SOLVED_DAYS * 86_400_000) return false;
+      if (view !== "siguiendo" && !isOpen(t) && Date.now() - solvedOn(t)! > SOLVED_DAYS * 86_400_000) return false;
       const hay = ["#" + t.id, t.subject, t.requester, t.statusLabel, t.group, t.organization, ...t.tags].join(" ").toLowerCase();
-      return (!priority || t.priority === priority) && (view !== "grupos" || ((!person || holder(t) === person) && (!group || t.group === group))) && words.every((w) => hay.includes(w));
+      return (!priority || t.priority === priority) && (!mixed || ((!person || holder(t) === person) && (!group || t.group === group))) && words.every((w) => hay.includes(w));
     });
-  }, [data, text, priority, view, person, group]);
+  }, [data, text, priority, view, mixed, person, group]);
   const options = (list: (string | null)[]) => [...new Set(list.filter((x) => x !== null))].sort((a, b) => Number(b === "Sin asignar") - Number(a === "Sin asignar") || a.localeCompare(b, "es"));
-  const people = view === "grupos" ? options([...(data ?? []).map(holder), person || null]) : [];
-  const groups = view === "grupos" ? options([...(data ?? []).map((t) => t.group), group || null]) : [];
+  const people = mixed ? options([...(data ?? []).map(holder), person || null]) : [];
+  const groups = mixed ? options([...(data ?? []).map((t) => t.group), group || null]) : [];
   // Una columna por cada estado de la cuenta que tenga tickets.
   const rank = new Map(state.zendesk.statuses.map((s, i) => [s.label, i]));
   const columns = [...new Map(shown.map((t) => [t.statusLabel, t.status]))].sort(([a, x], [b, y]) => STATUS_ORDER.indexOf(x) - STATUS_ORDER.indexOf(y) || (rank.get(a) ?? 0) - (rank.get(b) ?? 0));
@@ -158,7 +162,7 @@ export function Tickets({ state, openId }: { state: AppState; openId: number | n
             setRemote(null);
             localStorage.setItem("docum.tickets", v);
           }}
-          options={views.map((v): [View, ReactNode] => [v, { mios: <><User /> Asignados a mí</>, grupos: <><Users /> De mis grupos</>, vista: <><Eye /> De mi vista</> }[v]])}
+          options={views.map((v): [View, ReactNode] => [v, { mios: <><User /> Asignados a mí</>, grupos: <><Users /> De mis grupos</>, siguiendo: <><Bookmark /> Siguiendo{marked.data?.length ? " (" + marked.data.length + ")" : ""}</>, vista: <><Eye /> De mi vista</> }[v]])}
         />
       )}
       <form
@@ -199,7 +203,7 @@ export function Tickets({ state, openId }: { state: AppState; openId: number | n
         )}
         {groups.length > 1 && (
           <select value={group} onChange={(e) => setGroup(e.target.value)} aria-label="Grupo">
-            <option value="">Todos mis grupos</option>
+            <option value="">{view === "grupos" ? "Todos mis grupos" : "Todo grupo"}</option>
             {groups.map((g) => (
               <option key={g}>{g}</option>
             ))}
@@ -231,10 +235,28 @@ export function Tickets({ state, openId }: { state: AppState; openId: number | n
       )}
       {error && <Banner tone="bad">{error}</Banner>}
       {!local && other.data?.truncated && !remote && <Banner tone="warn">Tus grupos tienen más de 1.000 tickets activos: Zendesk solo entrega los más recientes. Usa la búsqueda para encontrar los demás.</Banner>}
+      {!remote && missing.length > 0 && (
+        <Banner
+          tone="warn"
+          action={
+            <ActionButton
+              action={async () => {
+                for (const id of missing) await api("PUT", "/api/tickets/" + id + "/seguir", { seguir: false });
+              }}
+            >
+              Dejar de seguirlos
+            </ActionButton>
+          }
+        >
+          Zendesk ya no muestra {missing.map((id) => "#" + id).join(", ")}: se borró o no tienes permiso para verlo.
+        </Banner>
+      )}
       {remote ? null : !data ? (
         !error && <Loading label={local ? "Cargando" : "Trayendo los tickets de Zendesk"} />
       ) : !local && other.data?.noGroups ? (
         <Empty title="No estás en ningún grupo">Zendesk no tiene grupos asociados a tu cuenta.</Empty>
+      ) : view === "siguiendo" && !data.length ? (
+        <Empty title="No sigues ningún ticket">Abre un ticket y pulsa Seguir para tenerlo aquí, sea de quien sea. No cambia nada en Zendesk.</Empty>
       ) : !data.length ? (
         <Empty title={state.zendesk.user ? "No hay tickets por seguir" : "Zendesk no está conectado"} action={!state.zendesk.user && <Button kind="primary" onClick={() => go("conexiones")}>Conectar Zendesk</Button>}>
           {state.zendesk.user ? "Si esperabas verlos, revisa en Ajustes qué tickets se siguen." : "Conéctalo para traer tus tickets."}

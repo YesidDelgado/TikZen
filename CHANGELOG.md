@@ -2,6 +2,14 @@
 
 Las versiones siguen el formato *mayor.menor.arreglo*.
 
+## Sin publicar
+
+- **Nombre y logo nuevos:** DOCUM ahora se llama **TikZen**, con logo para modo claro y oscuro. Tus datos, conexiones y preferencias siguen igual.
+- **Seguir tickets:** botón **Seguir** en cada ticket y vista **Siguiendo**. La marca queda en tu equipo y no cambia nada en Zendesk.
+- **Resumir ticket:** botón que le pide a la IA un resumen, con el mismo permiso de lectura de siempre.
+- **Conversación completa:** "Ver todo" incluye las imágenes pegadas, los cambios de estado, grupo, responsable, prioridad y asunto, y los tickets con más de 500 comentarios. Los adjuntos se pueden abrir.
+- **Ticket más compacto:** botones más bajos, etiquetas recogidas y sin el botón "Asignar o devolver", que repetía los campos de abajo.
+
 ## 1.0.0 (2026-12-23)
 
 Primera versión.
