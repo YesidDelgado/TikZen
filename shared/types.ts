@@ -71,20 +71,23 @@ export type TicketComment = {
   id: number;
   author: string;
   authorId: number | null;
-  role: "yo" | "agente" | "solicitante";
+  role: "yo" | "agente" | "solicitante" | "bot";
   public: boolean;
   body: string;
   createdAt: string;
   attachments: TicketFile[];
+  /** Identificador del mensaje cuando llegó por el chat o la mensajería (WhatsApp, web…). Esos no son comentarios y su `id` es 0. */
+  chat?: string;
 };
 
 /** `url` abre el archivo en Zendesk con el navegador; las imágenes además se ven dentro de TikZen. */
-export type TicketFile = { id: number; name: string; size: number; image: boolean; url: string | null };
+export type TicketFile = { id: number | string; name: string; size: number; image: boolean; url: string | null };
 
 /** Un cambio del ticket que no es un comentario: estado, grupo, responsable, prioridad o asunto. */
 export type TicketEvent = { id: number; at: string; author: string; changes: { what: string; from: string | null; to: string }[] };
 
-export type TicketDetail = { ticket: Ticket; comments: TicketComment[]; truncated: boolean };
+/** `comments` junta comentarios y mensajes de chat. `chatError`: Zendesk no dejó leer el chat y no se sabe si falta algo. */
+export type TicketDetail = { ticket: Ticket; comments: TicketComment[]; truncated: boolean; chatError?: string };
 
 export type TicketChanges = {
   comment?: { body: string; public: boolean };

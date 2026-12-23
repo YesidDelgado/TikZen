@@ -1,5 +1,5 @@
 /** Cliente de la API de Zendesk con la sesión de la persona. Toda escritura pasa por `updateTicket`. */
-import { PRIORITY_LABEL, STATUS_LABEL, STATUS_ORDER, type AssignAgent, type AssignGroup, type Priority, type StatusOption, type Ticket, type TicketChanges, type TicketComment, type TicketDetail, type TicketEvent, type TicketScope, type TicketStatus } from "../../shared/types.ts";
+import { PRIORITY_LABEL, STATUS_LABEL, STATUS_ORDER, type AssignAgent, type AssignGroup, type Priority, type StatusOption, type Ticket, type TicketChanges, type TicketComment, type TicketDetail, type TicketEvent, type TicketFile, type TicketScope, type TicketStatus } from "../../shared/types.ts";
 import { cookieHeader, mergeSetCookie, type ZendeskSession } from "./session.ts";
 
 export type ZendeskErrorKind = "sesion" | "permiso" | "no-existe" | "conflicto" | "limite" | "validacion" | "red" | "servidor";
@@ -38,6 +38,29 @@ const FILE_HOST = /\.(zendesk|zdusercontent|zdassets)\.com$/;
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 const num = (v: unknown): number | null => (typeof v === "number" ? v : null);
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Texto de un comentario que llega como HTML. */
+function htmlText(html: string): string {
+  const entity: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+  return html
+    .replace(/<(style|script)[\s\S]*?<\/\1>/gi, "")
+    .replace(/\s*<br\s*\/?>\s*|\s*<\/(p|div|li|tr|h\d)>\s*/gi, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&(#x?[\da-f]+|\w+);/gi, (all, name: string) => {
+      if (name[0] !== "#") return entity[name.toLowerCase()] ?? all;
+      const code = /^#x/i.test(name) ? parseInt(name.slice(2), 16) : Number(name.slice(1));
+      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : all;
+    })
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+/** Mensajes sin texto propio: formularios, opciones o ubicación. Se muestra lo legible que traigan. */
+function optionsText(content: Raw): string {
+  const rows = [...((content.fields as Raw[] | undefined) ?? []), ...((content.items as Raw[] | undefined) ?? []), ...((content.actions as Raw[] | undefined) ?? [])];
+  const text = rows.map((r) => [str(r.label) || str(r.title), str(r.text) || str(r.email) || str(r.description)].filter(Boolean).join(": ")).filter(Boolean);
+  return text.join("\n") || (content.type === "location" ? "Ubicación compartida" : "");
+}
 
 function namesFrom(...pages: Raw[]): Names {
   const names: Names = { users: new Map(), groups: new Map(), organizations: new Map() };
@@ -343,13 +366,7 @@ export function createZendesk(deps: ZendeskDeps) {
         public: c.public !== false,
         body: (str(c.plain_body) || str(c.body)).replace(/&nbsp;/g, " ").trim(),
         createdAt: str(c.created_at),
-        attachments: ((c.attachments as Raw[]) ?? []).filter((a) => a.deleted !== true).map((a) => ({
-          id: Number(a.id),
-          name: str(a.file_name),
-          size: Number(a.size) || 0,
-          image: IMAGE.test(str(a.content_type)),
-          url: /^https:\/\//.test(str(a.content_url)) || (base() && str(a.content_url).startsWith(base() + "/")) ? str(a.content_url) : null,
-        })),
+        attachments: files(c.attachments),
       };
     });
   }
@@ -357,12 +374,25 @@ export function createZendesk(deps: ZendeskDeps) {
   /** Una imagen de un comentario. La sesión solo se envía a la dirección de la cuenta, nunca al sitio donde está el archivo. */
   async function image(id: number): Promise<{ type: string; data: Buffer }> {
     const a = (await request("GET", "/api/v2/attachments/" + id + ".json")).attachment as Raw | undefined;
-    const no = (why: string) => new ZendeskError("validacion", why);
     if (!a || a.deleted === true || a.malware_scan_result === "malware_found" || !IMAGE.test(str(a.content_type))) throw no("Esa imagen no se puede mostrar.");
     if (Number(a.size) > MAX_IMAGE) throw no("La imagen es demasiado grande para mostrarla aquí.");
+    return download(str(a.content_url));
+  }
+
+  /** Imagen de un mensaje de chat que ya se leyó. La dirección no la elige quien la pide. */
+  async function chatImage(id: string): Promise<{ type: string; data: Buffer }> {
+    const url = media.get(id);
+    if (!url) throw no("Vuelve a abrir el ticket para ver esa imagen.");
+    return download(url);
+  }
+
+  const media = new Map<string, string>();
+  const no = (why: string) => new ZendeskError("validacion", why);
+
+  async function download(from: string): Promise<{ type: string; data: Buffer }> {
     const session = deps.session();
     if (!session) throw new ZendeskError("sesion", "Zendesk no está conectado.");
-    let url = str(a.content_url);
+    let url = from;
     for (let hop = 0; hop < 5; hop++) {
       if (!URL.canParse(url)) break;
       const u = new URL(url);
@@ -445,8 +475,107 @@ export function createZendesk(deps: ZendeskDeps) {
 
   async function detail(m: Me, id: number, pages = MAX_COMMENT_PAGES): Promise<TicketDetail> {
     const ticket = await getTicket(m, id);
-    const { list, truncated } = await comments(m, ticket, PAGE, pages);
-    return { ticket, comments: list, truncated };
+    const [{ list, truncated }, log] = await Promise.all([comments(m, ticket, PAGE, pages), isAgent(m) ? conversation(m, id, pages) : { messages: [], comments: [], error: undefined }]);
+    // Con el historial recortado, lo más viejo queda fuera a propósito.
+    const from = truncated && list.length ? list[0].createdAt : "";
+    const seen = new Set(list.map((c) => c.id));
+    const near = (a: TicketComment, b: TicketComment) => a.public === b.public && Math.abs(Date.parse(a.createdAt) - Date.parse(b.createdAt)) < 2000;
+    const missing = log.comments.filter((c) => !seen.has(c.id) && !list.some((x) => near(x, c)));
+    const all = [...list, ...[...missing, ...log.messages].filter((c) => c.createdAt >= from)].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+    return { ticket, comments: all, truncated, ...(log.error ? { chatError: log.error } : {}) };
+  }
+
+  const file = (a: Raw): TicketFile => ({ id: Number(a.id), name: str(a.file_name), size: Number(a.size) || 0, image: IMAGE.test(str(a.content_type)), url: safeUrl(str(a.content_url)) });
+  const safeUrl = (u: string) => (/^https:\/\//.test(u) || (base() && u.startsWith(base() + "/")) ? u : null);
+  const files = (list: unknown) => ((list as Raw[] | undefined) ?? []).filter((a) => a.deleted !== true).map(file);
+
+  /** Archivo que viene dentro de un mensaje, no como adjunto del ticket. */
+  function mediaFile(id: string, name: string, type: string, size: number, url: string): TicketFile {
+    const image = IMAGE.test(type) && safeUrl(url) !== null;
+    if (image) {
+      if (media.size > 2000) media.clear();
+      media.set(id, url);
+    }
+    return { id: "chat/" + encodeURIComponent(id), name: name || "archivo", size, image, url: safeUrl(url) };
+  }
+
+  /**
+   * Mensajes de chat y mensajería (web, WhatsApp…). Zendesk no los entrega como comentarios: están en el registro de
+   * conversación y, en los chats anteriores a él, en el historial del ticket.
+   */
+  async function conversation(m: Me, id: number, pages: number): Promise<{ messages: TicketComment[]; comments: TicketComment[]; error?: string }> {
+    const messages: TicketComment[] = [];
+    const comments: TicketComment[] = [];
+    let error: string | undefined;
+    const role = (userId: number | null, type: string, subtypes: unknown = []): TicketComment["role"] =>
+      userId === m.id ? "yo" : /^(bot|system)$/.test(type) || (Array.isArray(subtypes) && subtypes.some((x) => x === "ai" || x === "bot")) ? "bot" : /^(agent|admin)$/.test(type) ? "agente" : "solicitante";
+    try {
+      let after = "";
+      for (let page = 1; page <= pages; page++) {
+        const res = await request("GET", "/api/v2/tickets/" + id + "/conversation_log?sort=-created_at&page%5Bsize%5D=100" + (after && "&page%5Bafter%5D=" + encodeURIComponent(after)));
+        for (const e of (res.events as Raw[]) ?? []) {
+          const by = (e.author as Raw) ?? {};
+          const what = (e.content as Raw) ?? {};
+          const meta = (e.metadata as Raw) ?? {};
+          const key = str(e.id) || str(e.reference);
+          const authorId = num(by["zen:support:user_id"]);
+          const raw = str(what.text) || str(what.body);
+          const entry: TicketComment = {
+            id: 0,
+            author: str(by.display_name) || "Sin nombre",
+            authorId,
+            role: role(authorId, str(by.type), by.subtypes),
+            public: meta.public !== false,
+            body: what.type === "html" || e.type === "Comment" ? htmlText(raw) : raw.trim(),
+            createdAt: str(e.created_at),
+            attachments: files(e.attachments),
+          };
+          if (e.type === "Comment") {
+            comments.push({ ...entry, id: Number(/(\d+)$/.exec(str(e.reference))?.[1] ?? 0) });
+            continue;
+          }
+          if (str(what.media_url)) entry.attachments.push(mediaFile(key, str(what.alt_text), str(what.media_type), Number(what.media_size) || 0, str(what.media_url)));
+          if (!entry.body) entry.body = optionsText(what);
+          messages.push({ ...entry, chat: key });
+        }
+        after = str((res.meta as Raw | undefined)?.after_cursor);
+        if ((res.meta as Raw | undefined)?.has_more !== true || !after) break;
+      }
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    }
+    if (messages.length) return { messages, comments };
+    try {
+      for (let page = 1; page <= MAX_COMMENT_PAGES; page++) {
+        const res = await request("GET", "/api/v2/tickets/" + id + "/audits.json?sort_order=desc&per_page=100&page=" + page);
+        for (const a of (res.audits as Raw[]) ?? []) {
+          for (const e of (a.events as Raw[]) ?? []) {
+            const chat = e.type === "ChatStartedEvent" ? (e.value as Raw | undefined) : undefined;
+            for (const h of (chat?.history as Raw[] | undefined) ?? []) {
+              const isFile = h.type === "ChatFileAttachment";
+              if (h.type !== "ChatMessage" && !isFile) continue;
+              const key = str(h.message_id) || str(chat?.chat_id) + ":" + h.chat_index;
+              const authorId = num(h.actor_id);
+              messages.push({
+                id: 0,
+                chat: key,
+                author: str(h.actor_name) || "Sin nombre",
+                authorId,
+                role: role(authorId, str(h.actor_type)),
+                public: true,
+                body: str(h.message).trim(),
+                createdAt: num(h.timestamp) ? new Date(Number(h.timestamp)).toISOString() : str(a.created_at),
+                attachments: isFile ? [mediaFile(key, str(h.filename), str(h.mime_type), Number(h.size) || 0, str(h.url))] : [],
+              });
+            }
+          }
+        }
+        if (!res.next_page) break;
+      }
+    } catch (e) {
+      error ??= e instanceof Error ? e.message : String(e);
+    }
+    return { messages, comments, ...(error && !messages.length ? { error } : {}) };
   }
 
   async function search(m: Me, text: string): Promise<Ticket[]> {
@@ -562,7 +691,7 @@ export function createZendesk(deps: ZendeskDeps) {
     };
   }
 
-  return { me, statuses, listTickets, groupTickets, getTicket, comments, detail, search, workedTickets, history, image, events, ticketsById, assignableGroups, groupAgents, views, updateTicket, resetToken: () => void (csrf = null) };
+  return { me, statuses, listTickets, groupTickets, getTicket, comments, detail, search, workedTickets, history, image, chatImage, events, ticketsById, assignableGroups, groupAgents, views, updateTicket, resetToken: () => void (csrf = null) };
 }
 
 export type Zendesk = ReturnType<typeof createZendesk>;

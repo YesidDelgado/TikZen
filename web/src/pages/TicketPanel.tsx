@@ -1,4 +1,4 @@
-import { Bookmark, BookmarkCheck, BookPlus, Check, ChevronUp, ExternalLink, Eye, Lock, Paperclip, ScrollText, Sparkles, Tags } from "lucide-react";
+import { Bookmark, BookmarkCheck, BookPlus, Check, ChevronUp, ExternalLink, Eye, Lock, MessageCircle, Paperclip, ScrollText, Sparkles, Tags } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { STATUS_LABEL, statusesFor, type AppState, type AssignAgent, type AssignGroup, type LogInput, type Proposal, type TicketChanges, type TicketDetail, type TicketEvent, type TicketFile, type TicketStatus } from "../../../shared/types.ts";
 import { api, useApi } from "../api.ts";
@@ -10,7 +10,7 @@ import { LogForm } from "./LogForm.tsx";
 import { Deadline } from "./Tickets.tsx";
 
 type Shown = "todo" | "publicas" | "internas";
-const ROLE = { yo: "Tú", agente: "Agente", solicitante: "Solicitante" };
+const ROLE = { yo: "Tú", agente: "Agente", solicitante: "Solicitante", bot: "Respuesta automática" };
 
 /** Las imágenes se ven aquí mismo; los demás archivos se abren en Zendesk. */
 function File({ file: f }: { file: TicketFile }) {
@@ -82,11 +82,12 @@ export function TicketPanel({ id, state, onClose }: { id: number; state: AppStat
   const following = useApi<number[]>("/api/tickets/siguiendo", "tickets");
   const followed = following.data?.includes(id) ?? false;
   const [review, setReview] = useState<number | null>(null);
-  const [shown, setShown] = useState<Shown>(() => (localStorage.getItem("docum.notas") as Shown | null) ?? "todo");
+  const [shown, setShown] = useState<Shown>("todo");
   const [log, setLog] = useState<LogInput | null>(null);
   const waiting = (open ?? []).filter((p) => p.ticketId === id && p.id !== review);
   const t = d?.ticket;
   const comments = d?.comments ?? [];
+  const chatCount = comments.filter((c) => c.chat).length;
   const publicCount = comments.filter((c) => c.public).length;
   const visible = comments.filter((c) => shown === "todo" || c.public === (shown === "publicas"));
   // "Ver todo" intercala los cambios del ticket con los comentarios, en orden, como Zendesk.
@@ -187,10 +188,7 @@ export function TicketPanel({ id, state, onClose }: { id: number; state: AppStat
               <Segmented
                 label="Qué notas ver"
                 value={shown}
-                onChange={(v) => {
-                  setShown(v);
-                  localStorage.setItem("docum.notas", v);
-                }}
+                onChange={setShown}
                 options={[
                   ["todo", "Ver todo (" + comments.length + ")"],
                   ["publicas", <><Eye /> Públicas ({publicCount})</>],
@@ -198,19 +196,25 @@ export function TicketPanel({ id, state, onClose }: { id: number; state: AppStat
                 ]}
               />
             </div>
+            {chatCount > 0 && (
+              <p className="meta">
+                {chatCount === 1 ? "Incluye 1 mensaje de chat" : "Incluye " + chatCount + " mensajes de chat"} y {comments.length - chatCount === 1 ? "1 comentario" : comments.length - chatCount + " comentarios"}.
+              </p>
+            )}
+            {d.chatError && <Banner tone="warn">Zendesk no dejó leer los mensajes de chat de este ticket, así que podría faltar parte de la conversación. {d.chatError}</Banner>}
             {d.truncated && <Banner>Se muestran los últimos {comments.length} comentarios. Los anteriores están en Zendesk.</Banner>}
             {!visible.length && <p className="meta">{shown === "publicas" ? "Este ticket no tiene respuestas públicas." : shown === "internas" ? "Este ticket no tiene notas internas." : "Este ticket no tiene comentarios."}</p>}
-            {shown === "todo" && events.error && <p className="meta">No se pudieron traer los cambios de estado, grupo y responsable. Los comentarios están completos.</p>}
+            {shown === "todo" && events.error && <p className="meta">No se pudieron traer los cambios de estado, grupo y responsable.</p>}
             <ol className="thread">
               {thread.map(({ comment: c, event }) => event ? <EventLine key={"e" + event.id} event={event} /> : (
-                <li key={c.id} className={"comment from-" + c.role + (c.public ? "" : " internal")}>
+                <li key={c.chat ?? c.id} className={"comment from-" + c.role + (c.public ? "" : " internal")}>
                   <header>
                     <strong>{c.author}</strong>
                     <span className="meta">
                       {ROLE[c.role]} · <time title={full(c.createdAt)}>{ago(c.createdAt)}</time>
                     </span>
                     <span className={"tag note-kind" + (c.public ? " is-public" : "")}>
-                      {c.public ? <Eye /> : <Lock />} {c.public ? "Pública" : "Interna"}
+                      {c.chat ? <MessageCircle /> : c.public ? <Eye /> : <Lock />} {c.chat ? "Chat" : c.public ? "Pública" : "Interna"}
                     </span>
                   </header>
                   {(c.body || !c.attachments.length) && <p>{c.body || "(sin texto)"}</p>}
@@ -286,6 +290,7 @@ function Composer({ detail, state, onReview }: { detail: TicketDetail; state: Ap
           ]}
         />
       )}
+      {isPublic && detail.comments.some((c) => c.chat) && <p className="meta">Este ticket llegó por chat. Lo que envíes aquí queda como comentario y podría no llegar al chat: para contestar ahí, usa Zendesk.</p>}
       <textarea
         rows={3}
         value={body}

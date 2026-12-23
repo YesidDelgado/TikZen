@@ -20,6 +20,7 @@ docum.ai.save("otro", { url: fakeAi.url, model: "modelo-demo" });
 docum.ai.activate("otro");
 await docum.drive.saveClient(FAKE_CLIENT);
 await docum.drive.startLogin();
+zendesk.addChat();
 await docum.connection.connectPasted("_zendesk_session=" + zendesk.state.session);
 console.log("\n  Demostración de TikZen en " + url + " (datos ficticios)\n  Para cerrarla: Ctrl + C.\n");
 

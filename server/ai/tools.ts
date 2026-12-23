@@ -29,6 +29,8 @@ export type DocumTool = {
 
 const MAX_BODY = 6000;
 const MAX_COMMENTS = 30;
+/** Los mensajes de chat son cortos y muchos. */
+const MAX_CHAT = 100;
 
 const shortTicket = (t: Ticket) => ({
   id: t.id,
@@ -110,9 +112,9 @@ export function createTools(deps: ToolDeps): Record<string, DocumTool> {
       async run(i) {
         const me = connection.user();
         const d = await remote(() => connection.client.detail(me, i.ticket));
-        const recent = d.comments.slice(-MAX_COMMENTS);
+        const recent = d.comments.slice(d.comments.some((c) => c.chat) ? -MAX_CHAT : -MAX_COMMENTS);
         return {
-          data: out({ ...shortTicket(d.ticket), etiquetas: d.ticket.tags, estadosDisponibles: statusesFor(d.ticket, connection.statuses()).map((s) => s.label), organizacion: d.ticket.organization, faltanComentariosAnteriores: d.truncated || d.comments.length > recent.length, comentarios: recent.map(shortComment) }),
+          data: out({ ...shortTicket(d.ticket), etiquetas: d.ticket.tags, estadosDisponibles: statusesFor(d.ticket, connection.statuses()).map((s) => s.label), organizacion: d.ticket.organization, mensajesDeChat: d.comments.filter((c) => c.chat).length, ...(d.chatError ? { avisoChat: "No se pudo leer el chat: puede faltar parte de la conversación." } : {}), faltanComentariosAnteriores: d.truncated || d.comments.length > recent.length, comentarios: recent.map(shortComment) }),
           note: d.comments.length === 1 ? "1 comentario" : d.comments.length + " comentarios",
         };
       },

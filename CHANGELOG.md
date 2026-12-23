@@ -4,6 +4,7 @@ Las versiones siguen el formato *mayor.menor.arreglo*.
 
 ## Sin publicar
 
+- **Mensajes de chat:** los tickets que llegan por mensajería ya muestran la conversación pública, no solo la nota interna. Zendesk los guarda aparte de los comentarios. La IA también los lee al resumir o proponer. El ticket se abre siempre en "Ver todo".
 - **Nombre y logo nuevos:** DOCUM ahora se llama **TikZen**, con logo para modo claro y oscuro. Tus datos, conexiones y preferencias siguen igual.
 - **Seguir tickets:** botón **Seguir** en cada ticket y vista **Siguiendo**. La marca queda en tu equipo y no cambia nada en Zendesk.
 - **Resumir ticket:** botón que le pide a la IA un resumen, con el mismo permiso de lectura de siempre.

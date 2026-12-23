@@ -297,6 +297,11 @@ export async function createApp(config: Config, options: AppOptions = {}) {
     const user = connection.user();
     return extra(async () => connection.client.events(user, id, user.role === "end-user" ? [] : await connection.groups().catch(() => [])));
   });
+  app.get<{ Params: { id: string } }>("/api/adjuntos/chat/:id", async (req, reply) => {
+    connection.user();
+    const { type, data } = await extra(() => connection.client.chatImage(req.params.id));
+    return reply.type(type).send(data);
+  });
   app.get<{ Params: { id: string } }>("/api/adjuntos/:id", async (req, reply) => {
     const id = parse(zId, req.params.id);
     connection.user();

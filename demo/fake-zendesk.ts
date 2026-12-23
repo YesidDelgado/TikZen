@@ -8,6 +8,7 @@ import { crc32, deflateSync } from "node:zlib";
 
 type FakeComment = { id: number; author_id: number; body: string; public: boolean; created_at: string; attachments: FakeFile[] };
 type FakeFile = { id: number; file_name: string; size: number; content_type: string; content_url: string; inline: boolean };
+type FakeMessage = { id: string; at: string; by: { type: string; id: number; name: string; subtypes?: string[] }; content: Record<string, unknown> };
 type FakeAudit = { id: number; author_id: number; created_at: string; events: Record<string, unknown>[] };
 export type FakeTicket = {
   id: number;
@@ -30,6 +31,8 @@ export type FakeTicket = {
   comments: FakeComment[];
   /** Cambios que no son comentarios. */
   changes: FakeAudit[];
+  /** Mensajes de chat: como en Zendesk, no salen en los comentarios. */
+  chat: FakeMessage[];
 };
 
 /** Una captura de pantalla inventada: barras de colores sobre fondo claro. */
@@ -107,6 +110,8 @@ export async function startFakeZendesk(options: { now?: number; empty?: boolean;
     groups: [21],
     /** Tickets cuyo historial no se puede leer. */
     lockedAudits: [] as number[],
+    /** El registro de conversación responde, no existe en la cuenta o está prohibido. */
+    conversationLog: 200 as 200 | 403 | 404,
     writes: [] as { id: number; body: Record<string, unknown> }[],
     rotate: false,
     role: "agent",
@@ -144,6 +149,7 @@ export async function startFakeZendesk(options: { now?: number; empty?: boolean;
       ...t,
       comments: comments.map(([author_id, body, h, isPublic = true, files = []]) => ({ id: ++commentId, author_id, body, public: isPublic, created_at: ago(h), attachments: files.map(file) })),
       changes: t.changes ?? [],
+      chat: t.chat ?? [],
     };
     tickets.set(ticket.id, ticket);
     return ticket;
@@ -212,7 +218,7 @@ export async function startFakeZendesk(options: { now?: number; empty?: boolean;
 
   /** El estado propio siempre corresponde a la categoría; si no se indicó, es el predeterminado. */
   const statusId = (t: FakeTicket) => (STATUSES.find((s) => s.id === t.custom_status_id && s.status_category === t.status) ?? STATUSES.find((s) => s.default && s.status_category === (t.status === "closed" ? "solved" : t.status)))?.id;
-  const publicTicket = ({ comments: _c, changes: _h, first_reply_min, ...t }: FakeTicket) => ({
+  const publicTicket = ({ comments: _c, changes: _h, chat: _m, first_reply_min, ...t }: FakeTicket) => ({
     ...t,
     custom_status_id: state.customStatuses ? statusId(t as FakeTicket) : null,
     metric_set: { ticket_id: t.id, solved_at: ["solved", "closed"].includes(t.status) ? t.updated_at : null, reply_time_in_minutes: { calendar: first_reply_min ?? null, business: null } },
@@ -293,8 +299,28 @@ export async function startFakeZendesk(options: { now?: number; empty?: boolean;
         { id: 1, author_id: t.requester_id, created_at: t.created_at, events: mine ? statusEvents("Create", 502, "open") : statusEvents("Create", statusId(t), t.status) },
         ...sorted.map((c) => ({ id: c.id, author_id: c.author_id, created_at: c.created_at, events: [{ type: "Comment", body: c.body, plain_body: c.body, public: c.public }, ...(c === mine ? statusEvents("Change", statusId(t), t.status) : [])] })),
         ...t.changes,
+        ...(t.chat.length
+          ? [{ id: 7, author_id: -1, created_at: t.created_at, events: [{ id: 8, type: "ChatStartedEvent", value: { visitor_id: "v-1", chat_id: "c-1", history: [{ chat_index: 0, type: "ChatJoin", actor_type: "end-user", actor_name: "Visitante", timestamp: Date.parse(t.created_at) }, ...t.chat.map((m, i) => ({ chat_index: i + 1, message_id: m.id, timestamp: Date.parse(m.at), actor_id: m.by.id, actor_name: m.by.name, actor_type: m.by.type, ...(m.content.media_url ? { type: "ChatFileAttachment", filename: m.content.alt_text, mime_type: m.content.media_type, size: m.content.media_size, url: origin() + String(m.content.media_url) } : { type: "ChatMessage", message: m.content.text ?? m.content.body ?? "" }) }))] } }] }]
+          : []),
       ];
       return send(res, 200, { audits: list, ...(url.searchParams.has("include") && state.sideUsers ? side : {}), next_page: null }, extra);
+    }
+
+    // Registro de conversación: comentarios y mensajes juntos, con el formato de la guía de Zendesk.
+    const talk = /^\/api\/v2\/tickets\/(\d+)\/conversation_log$/.exec(p);
+    if (talk) {
+      const t = tickets.get(Number(talk[1]));
+      if (!t || state.conversationLog !== 200) return send(res, state.conversationLog === 403 ? 403 : 404, { error: "RecordNotFound" });
+      const kind = (id: number) => (USERS.find((u) => u.id === id)?.role === "end-user" ? "end-user" : "agent");
+      const list = [
+        ...t.comments.map((c) => ({ id: "01C" + c.id, type: "Comment", reference: "zen:ticket_event:" + c.id, created_at: c.created_at, attachments: c.attachments.filter((f) => !f.inline).map(publicFile), author: { type: kind(c.author_id), "zen:support:user_id": c.author_id, display_name: USERS.find((u) => u.id === c.author_id)?.name }, content: { type: "html", body: '<div class="zd-comment" dir="auto"><p>' + c.body.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/\n/g, "<br>") + "</p></div>" }, metadata: { public: c.public, system: {}, custom: {} } })),
+        ...t.chat.map((m) => ({ id: m.id, type: "Messaging::ConversationMessage", reference: "zen:sunco:conversation_message:" + m.id, created_at: m.at, received_at: m.at, attachments: [], author: { type: m.by.type, ...(m.by.subtypes ? { subtypes: m.by.subtypes } : {}), "zen:support:user_id": m.by.id, "zen:sunco:user_id": "s" + m.by.id, display_name: m.by.name }, content: { ...m.content, ...(m.content.media_url ? { media_url: origin() + String(m.content.media_url) } : {}) }, metadata: { system: {}, custom: {} }, source: { type: "web" } })),
+      ].sort((a, b) => a.created_at.localeCompare(b.created_at));
+      if (url.searchParams.get("sort") === "-created_at") list.reverse();
+      const size = Number(url.searchParams.get("page[size]") ?? 100);
+      const from = Number(url.searchParams.get("page[after]") ?? 0);
+      const more = list.length > from + size;
+      return send(res, 200, { events: list.slice(from, from + size), meta: { has_more: more, after_cursor: more ? String(from + size) : null }, links: { next: null, prev: null } }, extra);
     }
 
     const one = /^\/api\/v2\/(tickets|requests)\/(\d+)(\/comments)?$/.exec(p);
@@ -385,6 +411,33 @@ export async function startFakeZendesk(options: { now?: number; empty?: boolean;
     tickets,
     files,
     add,
+    /** Un ticket que llegó por chat: sus comentarios solo traen una nota interna, como en una cuenta con mensajería. */
+    addChat(id = 90115) {
+      const shot = file("captura-chat.png");
+      const ana = { type: "end-user", id: 11, name: "Ana Prueba" };
+      const me = { type: "agent", id: 1, name: "Persona Demo" };
+      const say = (n: number, hours: number, by: FakeMessage["by"], content: Record<string, unknown>): FakeMessage => ({ id: "01CHAT" + id + n, at: ago(hours), by, content });
+      return add(
+        {
+          id,
+          subject: "Conversación con Ana Prueba",
+          created_at: ago(5),
+          updated_at: ago(1),
+          tags: ["chat"],
+          chat: [
+            say(1, 4.9, { type: "bot", id: -1, name: "Asistente virtual" }, { type: "text", text: "Hola. ¿En qué te ayudamos?", actions: [{ text: "Hablar con una persona" }] }),
+            say(2, 4.8, ana, { type: "text", body: "Buenas tardes, no puedo firmar un oficio. Sale <Error de firma>." }),
+            say(3, 4.7, ana, { type: "image", media_url: "/archivos/" + shot.id, media_type: "image/png", media_size: 20331, alt_text: "captura-chat.png" }),
+            say(4, 4, me, { type: "text", body: "Hola, Ana. Ya lo reviso. ¿Te pasa con todos los oficios?" }),
+            say(5, 1, ana, { type: "text", body: "Solo con los de esta semana." }),
+          ],
+        },
+        [
+          [11, "Conversación con Ana Prueba\n\nURL: https://ejemplo.com/soporte", 5, false],
+          [2, "Revisar el certificado de firma de la entidad.", 3, false],
+        ],
+      );
+    },
     /** Alguien más comenta en el ticket. */
     comment(id: number, author: number, body: string, isPublic = true) {
       const t = tickets.get(id)!;

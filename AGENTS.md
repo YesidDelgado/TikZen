@@ -24,6 +24,7 @@ Aplicación local: servidor Fastify en TypeScript (Node lo ejecuta sin compilar)
 
 - El nombre visible es TikZen. Los nombres internos con `docum` (carpeta `.docum`, `docum.db`, llavero, cookie y preferencias del navegador) no se cambian: de ellos dependen los datos guardados. "DOCUM DATA" es un área de la bitácora, no la aplicación.
 - El código corre con borrado de tipos: sin `enum`, sin propiedades en el constructor e importaciones con extensión `.ts`.
+- Un ticket de mensajería no trae sus mensajes en `comments`: están en `conversation_log` y, si esa vía falla, en `ChatStartedEvent` de `audits`. `detail` junta todo; `comments` solo se usa para verificar envíos.
 - Los estados de los tickets son los de cada cuenta de Zendesk: se leen, no se escriben a mano.
 - La política de contenido prohíbe scripts y estilos en línea en el HTML.
 - Textos en español, cortos y sin jerga.

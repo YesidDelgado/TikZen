@@ -17,7 +17,8 @@ Hay tres vistas: **Asignados a mí**, **De mis grupos** y **Siguiendo**. Puedes 
 
 Al abrir un ticket:
 
-- **Conversación:** **Ver todo** trae los comentarios públicos e internos, las imágenes y los cambios de estado, grupo, responsable, prioridad y asunto, en orden. **Públicas** e **Internas** muestran solo esos comentarios. Las imágenes se ven ahí mismo; los demás archivos se abren en Zendesk.
+- **Conversación:** **Ver todo** trae los comentarios públicos e internos, los mensajes de chat (web, WhatsApp y demás mensajería), las imágenes y los cambios de estado, grupo, responsable, prioridad y asunto, en orden. **Públicas** e **Internas** muestran solo esos comentarios. Las imágenes se ven ahí mismo; los demás archivos se abren en Zendesk.
+- **Tickets de chat:** los mensajes llevan la marca **Chat** y cuentan como públicos. Lo que respondas desde TikZen queda como comentario y podría no llegar al chat; para contestar ahí, usa Zendesk. Si Zendesk no deja leer el chat, un aviso lo dice.
 - **Pedir una respuesta a la IA / Resumir ticket:** abren el asistente con el pedido listo. La IA pide permiso antes de leer el ticket.
 - **Responder:** elige **Respuesta pública** o **Nota interna** antes de escribir.
 - **Enviar como / Otro estado:** los estados son los de tu cuenta y los que permite el formulario del ticket.

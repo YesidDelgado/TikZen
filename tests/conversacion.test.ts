@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, test } from "node:test";
 import type { TicketDetail, TicketEvent } from "../shared/types.ts";
+import { createTools, type ToolDeps } from "../server/ai/tools.ts";
 import { createZendesk } from "../server/zendesk/client.ts";
 import { cleanup, world } from "./helpers.ts";
 
@@ -30,7 +31,7 @@ test("la sesión de Zendesk nunca sale hacia otro sitio al traer una imagen", as
   let hits = 0;
   const other = createServer((_req, res) => (hits++, res.end("x")));
   await new Promise<void>((r) => other.listen(0, "127.0.0.1", r));
-  const f = w.zendesk.files.get(((await w.api("GET", "/api/tickets/90107")).body as TicketDetail).comments[0].attachments[0].id)!;
+  const f = w.zendesk.files.get(Number(((await w.api("GET", "/api/tickets/90107")).body as TicketDetail).comments[0].attachments[0].id))!;
   f.content_url = "http://127.0.0.1:" + (other.address() as AddressInfo).port + "/robo.png";
   assert.equal((await w.api("GET", "/api/adjuntos/" + f.id)).status, 502);
   assert.equal(hits, 0);
@@ -73,4 +74,64 @@ test("muestra la conversación entera aunque pase de quinientos comentarios", as
   for (let i = 0; i < 620; i++) w.zendesk.comment(90110, 2, "Nota " + i, i % 2 === 0);
   const d = (await w.api("GET", "/api/tickets/90110")).body as TicketDetail;
   assert.deepEqual([d.comments.length, d.truncated], [621, false]);
+});
+
+test("un ticket de chat muestra sus mensajes públicos, no solo la nota interna", async () => {
+  const w = await world();
+  w.zendesk.addChat();
+  const read = async () => (await w.api("GET", "/api/tickets/90115")).body as TicketDetail;
+  const d = await read();
+  assert.deepEqual(d.comments.map((c) => [c.role, c.public, Boolean(c.chat)]), [
+    ["solicitante", false, false],
+    ["bot", true, true],
+    ["solicitante", true, true],
+    ["solicitante", true, true],
+    ["yo", true, true],
+    ["agente", false, false],
+    ["solicitante", true, true],
+  ]);
+  assert.equal(d.comments[2].body, "Buenas tardes, no puedo firmar un oficio. Sale <Error de firma>.");
+  assert.equal(d.chatError, undefined);
+  const picture = d.comments[3].attachments[0];
+  assert.equal(picture.image, true);
+  const get = (id: string) => w.docum.app.inject({ method: "GET", url: "/api/adjuntos/" + id, headers: { host: "127.0.0.1:4860", cookie: "docum_llave=" + w.docum.key } });
+  assert.equal((await get(String(picture.id))).headers["content-type"], "image/png");
+  assert.equal((await get("chat/inventada")).statusCode, 502);
+
+  // Sin registro de conversación, los mismos mensajes salen del historial.
+  for (const code of [404, 403] as const) {
+    w.zendesk.state.conversationLog = code;
+    const old = await read();
+    assert.deepEqual(old.comments.map((c) => c.body), d.comments.map((c) => c.body));
+    assert.equal(old.chatError, undefined);
+  }
+  // Si ninguna vía responde se avisa, y los comentarios siguen.
+  w.zendesk.state.lockedAudits = [90115];
+  const blind = await read();
+  assert.equal(blind.comments.length, 2);
+  assert.match(blind.chatError!, /no te permite/);
+  assert.equal(w.docum.connection.status().state, "conectado");
+  assert.equal(w.zendesk.state.writes.length, 0);
+});
+
+test("trae los chats largos completos y no repite los comentarios que están en las dos vías", async () => {
+  const w = await world();
+  const t = w.zendesk.addChat();
+  const one = t.chat[1];
+  for (let i = 0; i < 260; i++) t.chat.push({ ...one, id: "largo" + i, content: { type: "text", text: "Mensaje " + i } });
+  const d = (await w.api("GET", "/api/tickets/90115")).body as TicketDetail;
+  assert.equal(d.comments.filter((c) => c.chat).length, 265);
+  assert.equal(d.comments.filter((c) => !c.chat).length, 2);
+  const mail = (await w.api("GET", "/api/tickets/90107")).body as TicketDetail;
+  assert.equal(mail.comments.length, 3);
+});
+
+test("la IA recibe los mensajes de chat y aprobar en un ticket de chat funciona igual", async () => {
+  const w = await world();
+  w.zendesk.addChat();
+  const seen = await createTools({ connection: w.docum.connection, db: w.docum.db } as ToolDeps).ver_ticket.run({ ticket: 90115 }, {} as never);
+  assert.match(JSON.stringify(seen.data), /Solo con los de esta semana/);
+  const p = (await w.api("POST", "/api/propuestas", { ticketId: 90115, changes: { comment: { body: "Nota de prueba", public: false } } })).body;
+  assert.equal((await w.api("POST", "/api/propuestas/" + p.id + "/aprobar", { hash: p.hash })).body.status, "aplicada");
+  assert.equal(w.zendesk.state.writes.length, 1);
 });
