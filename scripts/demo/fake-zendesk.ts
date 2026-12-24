@@ -122,11 +122,14 @@ export async function startFakeZendesk(options: { now?: number; empty?: boolean;
 
   const files = new Map<number, FakeFile>();
   const origin = () => "http://127.0.0.1:" + (server.address() as AddressInfo).port;
-  /** Los nombres que empiezan por "pegada" son imágenes dentro del texto: Zendesk solo las lista si se le pide. */
+  /**
+   * Los nombres que empiezan por "pegada" son imágenes dentro del texto: Zendesk solo las lista si se le pide. Con
+   * "generica" el archivo no dice que es una imagen y con "ajena" está en una dirección que no es de Zendesk.
+   */
   const file = (file_name: string): FakeFile => {
     const id = 7000 + files.size;
     const ext = file_name.split(".").at(-1)!;
-    const f = { id, file_name, size: 48_200, content_type: ext === "png" ? "image/png" : ext === "svg" ? "image/svg+xml" : "application/pdf", content_url: "/attachments/token/" + id + "/?name=" + file_name, inline: file_name.startsWith("pegada") };
+    const f = { id, file_name, size: 48_200, content_type: file_name.startsWith("generica") ? "application/octet-stream" : ext === "png" ? "image/png" : ext === "svg" ? "image/svg+xml" : "application/pdf", content_url: file_name.startsWith("ajena") ? "https://archivos.ejemplo.com/" + file_name : "/attachments/token/" + id + "/?name=" + file_name, inline: file_name.startsWith("pegada") };
     files.set(id, f);
     return f;
   };
@@ -193,6 +196,26 @@ export async function startFakeZendesk(options: { now?: number; empty?: boolean;
     add({ id: 90111, subject: "Solicitud de usuario para nueva funcionaria", status: "new", assignee_id: null as unknown as number, requester_id: 13, created_at: ago(5), updated_at: ago(5), tags: ["accesos"] }, [[13, "Necesitamos un usuario nuevo de consulta.", 5]]);
     add({ id: 90109, subject: "Consulta por radicado sin respuesta", status: "open", priority: "high", assignee_id: 2, requester_id: 12, created_at: ago(30), updated_at: ago(6), tags: ["radicados"] }, [[12, "¿En qué va el radicado de la semana pasada?", 30], [2, "Lo estoy revisando.", 6]]);
     add({ id: 90104, subject: "El tablero muestra cifras del mes anterior", status: "pending", assignee_id: 2, requester_id: 11, created_at: ago(70), updated_at: ago(28), tags: ["reportes"] }, [[11, "Las cifras siguen en noviembre.", 70], [2, "¿Nos compartes una captura?", 28]]);
+    // Se devolvió a otro grupo y volvió: sus días en gestión empiezan de nuevo.
+    add({ id: 90112, subject: "Oficio devuelto por falta de anexos", requester_id: 12, created_at: ago(24 * 20), updated_at: ago(24 * 2), tags: ["radicados"], changes: [
+      { id: 6011, author_id: 1, created_at: ago(24 * 15), events: [{ type: "Change", field_name: "group_id", previous_value: "21", value: "22" }] },
+      { id: 6012, author_id: 2, created_at: ago(24 * 2), events: [{ type: "Change", field_name: "group_id", previous_value: "22", value: "21" }] },
+    ] }, [[12, "El oficio llegó sin anexos. Lo devolvemos para completarlo.", 24 * 20]]);
+    // Se resolvió y Zendesk lo cerró solo días después: cuenta hasta que se resolvió.
+    add({ id: 90050, subject: "Certificado con fecha equivocada", status: "closed", requester_id: 11, created_at: ago(24 * 14), updated_at: ago(24 * 3), tags: ["reportes"], changes: [
+      { id: 6021, author_id: 1, created_at: ago(24 * 9), events: [{ type: "Change", field_name: "status", previous_value: "open", value: "solved" }] },
+      { id: 6022, author_id: -1, created_at: ago(24 * 3), events: [{ type: "Change", field_name: "status", previous_value: "solved", value: "closed" }] },
+    ] }, [[11, "El certificado sale con la fecha del año pasado.", 24 * 14]]);
+    // Estuvo en el grupo y se devolvió: hoy lo tiene Soporte.
+    add({ id: 90048, subject: "Permiso para otra dependencia", assignee_id: 2, group_id: 22, requester_id: 13, created_at: ago(24 * 8), updated_at: ago(24 * 6), tags: ["accesos"], changes: [
+      { id: 6031, author_id: 1, created_at: ago(24 * 6), events: [{ type: "Change", field_name: "group_id", previous_value: "21", value: "22" }] },
+    ] }, [[13, "Necesitamos el permiso para la otra dependencia.", 24 * 8]]);
+    // Imágenes: una normal, una que llega como archivo genérico y una que no se puede traer.
+    add({ id: 90114, subject: "Pantalla en blanco al consultar un expediente", requester_id: 11, created_at: ago(4), updated_at: ago(2), tags: ["expedientes"] }, [
+      [11, "Al abrir el expediente la pantalla queda en blanco. Adjunto lo que veo.", 4, true, ["pegada-image.png"]],
+      [11, "También me pasa en otro equipo.", 3, true, ["generica-image.png"]],
+      [11, "Y esta es de la semana pasada.", 2, true, ["ajena-image.png"]],
+    ]);
     // Historial para que el tablero de la demostración tenga qué mostrar. Siempre el mismo.
     const pick = <T>(list: T[], i: number) => list[i % list.length];
     const subjects = ["Reporte sin datos del último corte", "Usuario bloqueado en la plataforma", "Radicado sin adjunto", "Ajuste de permisos de consulta", "Error al firmar un oficio", "Consulta sobre tiempos de respuesta"];
@@ -273,7 +296,7 @@ export async function startFakeZendesk(options: { now?: number; empty?: boolean;
         return res.end();
       }
       res.writeHead(200, { "content-type": f.content_type });
-      return res.end(f.content_type === "image/png" ? drawing() : "%PDF-1.4 demo");
+      return res.end(f.file_name.endsWith(".png") ? drawing() : "%PDF-1.4 demo");
     }
     if (!authed) return send(res, 401, { error: "Couldn't authenticate you" });
     const attachment = /^\/api\/v2\/attachments\/(\d+)$/.exec(p);
@@ -291,12 +314,14 @@ export async function startFakeZendesk(options: { now?: number; empty?: boolean;
       // El estado actual se atribuye al último comentario de la persona; antes de eso el ticket estaba abierto.
       const sorted = [...t.comments].sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id - b.id);
       const mine = sorted.findLast((c) => c.author_id === 1);
+      const finished = ["solved", "closed"].includes(t.status);
       const statusEvents = (type: string, id: number | undefined, status: string) => [
         { type, field_name: "status", value: status },
         ...(state.customStatuses && id ? [{ type, field_name: "custom_status_id", value: String(id) }] : []),
       ];
       const list = [
-        { id: 1, author_id: t.requester_id, created_at: t.created_at, events: mine ? statusEvents("Create", 502, "open") : statusEvents("Create", statusId(t), t.status) },
+        { id: 1, author_id: t.requester_id, created_at: t.created_at, events: mine || finished ? statusEvents("Create", 502, "open") : statusEvents("Create", statusId(t), t.status) },
+        ...(finished && !mine && !t.changes.some((a) => a.events.some((e) => e.field_name === "status")) ? [{ id: 2, author_id: 2, created_at: t.updated_at, events: statusEvents("Change", statusId(t), t.status) }] : []),
         ...sorted.map((c) => ({ id: c.id, author_id: c.author_id, created_at: c.created_at, events: [{ type: "Comment", body: c.body, plain_body: c.body, public: c.public }, ...(c === mine ? statusEvents("Change", statusId(t), t.status) : [])] })),
         ...t.changes,
         ...(t.chat.length

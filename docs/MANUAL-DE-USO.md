@@ -17,7 +17,7 @@ Hay tres vistas: **Asignados a mí**, **De mis grupos** y **Siguiendo**. Puedes 
 
 Al abrir un ticket:
 
-- **Conversación:** **Ver todo** trae los comentarios públicos e internos, los mensajes de chat (web, WhatsApp y demás mensajería), las imágenes y los cambios de estado, grupo, responsable, prioridad y asunto, en orden. **Públicas** e **Internas** muestran solo esos comentarios. Las imágenes se ven ahí mismo; los demás archivos se abren en Zendesk.
+- **Conversación:** **Ver todo** trae los comentarios públicos e internos, los mensajes de chat (web, WhatsApp y demás mensajería), las imágenes y los cambios de estado, grupo, responsable, prioridad y asunto, en orden. **Públicas** e **Internas** muestran solo esos comentarios. Las imágenes se ven ahí mismo y, al pulsarlas, en grande. Si una no se puede traer, dice el motivo y permite reintentar. Los demás archivos se abren en Zendesk.
 - **Tickets de chat:** los mensajes llevan la marca **Chat** y cuentan como públicos. Lo que respondas desde TikZen queda como comentario y podría no llegar al chat; para contestar ahí, usa Zendesk. Si Zendesk no deja leer el chat, un aviso lo dice.
 - **Pedir una respuesta a la IA / Resumir ticket:** abren el asistente con el pedido listo. La IA pide permiso antes de leer el ticket.
 - **Responder:** elige **Respuesta pública** o **Nota interna** antes de escribir.
@@ -25,6 +25,15 @@ Al abrir un ticket:
 - **Asignar a grupo / Agente:** para asignar o devolver, elige el grupo y, si quieres, el agente. Sin agente, el ticket queda para que lo tome el grupo.
 - **Registrar en bitácora:** abre el registro con los datos del ticket ya puestos.
 - **Seguir:** lo deja en la vista **Siguiendo**, sea de quien sea y aunque cambie de grupo o se resuelva, hasta que pulses **Dejar de seguir**. Es una marca de tu equipo: no cambia el ticket ni avisa a nadie en Zendesk.
+
+**Días en gestión:** cada ticket muestra cuántos días hábiles lleva en tu grupo. Sale en Tickets, en la Bitácora y en las dos fuentes del Tablero.
+
+- Cuenta de lunes a viernes, sin los festivos de Colombia. El día de llegada es el día 1.
+- Si se devuelve a otro grupo, deja de mostrarse. Si vuelve, o si se reabre después de resuelto, empieza de cero.
+- En un ticket resuelto queda el total hasta ese día.
+- Pasarlo a otra persona del mismo grupo no reinicia la cuenta.
+- En la bitácora, cada registro muestra los días que llevaba el ticket **ese día**: 1 si llegó ese día, 2 al día hábil siguiente, y así. En uno devuelto o resuelto, los que alcanzó. Sale de Zendesk: no se guarda en la bitácora ni va en lo que exportas o pegas en tu hoja.
+- La primera vez, los días van apareciendo a medida que TikZen lee el historial. Si no puede leerlo, no los muestra.
 
 Si el ticket tiene más de dos etiquetas, quedan guardadas en un botón que dice cuántas son.
 
@@ -69,6 +78,8 @@ Te ayuda a completar tu bitácora y tu hoja, siempre por pasos:
 ## Tablero
 
 Tiene dos fuentes, **Zendesk** y **Bitácora**. Los filtros valen para todos los gráficos de la bitácora, y puedes pulsar una barra para filtrar por ella.
+
+En **Zendesk**, elige un **Día** (hasta 59 días atrás) para ver qué tickets estaban en gestión, cuáles llegaron, cuáles se resolvieron y cuántos días llevaba cada uno. El estado que muestra es el de hoy. Los que ya tiene otra persona o grupo no aparecen: esos búscalos en la bitácora.
 
 ![Tablero de tickets con datos ficticios](assets/tablero.png)
 

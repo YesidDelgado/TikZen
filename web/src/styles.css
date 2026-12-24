@@ -726,6 +726,11 @@ input[type="checkbox"] {
   font-size: 0.86rem;
   color: var(--ink-2);
 }
+.managed {
+  font-size: 0.86rem;
+  font-weight: 560;
+  white-space: nowrap;
+}
 .deadline.near {
   color: var(--warn);
   font-weight: 600;
@@ -1237,7 +1242,7 @@ dialog::backdrop {
 }
 .log-table {
   table-layout: fixed;
-  min-width: 860px;
+  min-width: 960px;
 }
 .log-table th:nth-child(1) {
   width: 128px;
@@ -1246,7 +1251,10 @@ dialog::backdrop {
   width: 116px;
 }
 .log-table th:nth-child(5) {
-  width: 236px;
+  width: 210px;
+}
+.log-table th:nth-child(6) {
+  width: 134px;
 }
 .log-sub {
   display: block;
@@ -1501,12 +1509,34 @@ dialog::backdrop {
 .files .picture {
   flex-basis: 100%;
 }
+.files .picture > button:not(.link) {
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  cursor: zoom-in;
+}
+.files .failed {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+}
+dialog.full {
+  width: fit-content;
+  min-width: min(420px, calc(100vw - 32px));
+  max-width: calc(100vw - 32px);
+}
 .files img {
   display: block;
   max-width: 100%;
   max-height: 260px;
   border: 1px solid var(--line);
   border-radius: 8px;
+}
+.files .picture-full {
+  max-height: calc(100vh - 220px);
+  margin: 0 auto;
 }
 .files {
   display: flex;

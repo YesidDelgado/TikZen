@@ -21,6 +21,18 @@ docum.ai.activate("otro");
 await docum.drive.saveClient(FAKE_CLIENT);
 await docum.drive.startLogin();
 zendesk.addChat();
+// Bitácora de ejemplo: uno que se devolvió y volvió, uno que hoy tiene otro grupo, uno resuelto y uno en curso.
+const day = (back: number) => new Date(Date.now() - back * 86_400_000).toLocaleDateString("sv-SE");
+for (const [ticketId, back, requerimiento, observacion, estado] of [
+  [90112, 20, "Oficio devuelto por falta de anexos", "Se revisa el oficio.", "NO SE RESOLVIÓ ESE DÍA"],
+  [90112, 15, "Oficio devuelto por falta de anexos", "Se devuelve a Soporte para completar los anexos.", "DEVUELTO"],
+  [90050, 9, "Certificado con fecha equivocada", "Se corrigió la fecha y se generó de nuevo.", "RESUELTO"],
+  [90048, 6, "Permiso para otra dependencia", "No corresponde al grupo. Se devuelve a Soporte.", "DEVUELTO"],
+  [90112, 2, "Oficio devuelto por falta de anexos", "Volvió con los anexos completos.", "NO SE RESOLVIÓ ESE DÍA"],
+  [90112, 1, "Oficio devuelto por falta de anexos", "Se valida el anexo 2.", "NO SE RESOLVIÓ ESE DÍA"],
+  [90112, 0, "Oficio devuelto por falta de anexos", "En revisión final.", "EN CURSO"],
+  [90107, 0, "Radicado de salida aparece duplicado", "Se compara el radicado con su copia.", "EN CURSO"],
+] as const) docum.logbook.add({ ticketId, sprint: "12", fechaGestion: day(back), fechaInicio: day(back), fechaFin: day(back), responsable: "Persona Demo", requerimiento, area: "DATOS", observacion, estado });
 await docum.connection.connectPasted("_zendesk_session=" + zendesk.state.session);
 console.log("\n  Demostración de TikZen en " + url + " (datos ficticios)\n  Para cerrarla: Ctrl + C.\n");
 

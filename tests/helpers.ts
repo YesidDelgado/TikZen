@@ -27,6 +27,7 @@ export async function world(options: { script?: Script; connect?: boolean; autoL
   if (options.connect !== false) {
     await docum.connection.connectPasted("_zendesk_session=" + zendesk.state.session);
     await docum.sync.run();
+    await docum.managed.idle();
   }
   const host = "127.0.0.1:4860";
   const it = {

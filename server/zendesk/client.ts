@@ -1,5 +1,5 @@
 /** Cliente de la API de Zendesk con la sesión de la persona. Toda escritura pasa por `updateTicket`. */
-import { PRIORITY_LABEL, STATUS_LABEL, STATUS_ORDER, type AssignAgent, type AssignGroup, type Priority, type StatusOption, type Ticket, type TicketChanges, type TicketComment, type TicketDetail, type TicketEvent, type TicketFile, type TicketScope, type TicketStatus } from "../../shared/types.ts";
+import { PRIORITY_LABEL, STATUS_LABEL, STATUS_ORDER, type AssignAgent, type AssignGroup, type Priority, type StatusOption, type Stay, type Ticket, type TicketChanges, type TicketComment, type TicketDetail, type TicketEvent, type TicketFile, type TicketScope, type TicketStatus } from "../../shared/types.ts";
 import { cookieHeader, mergeSetCookie, type ZendeskSession } from "./session.ts";
 
 export type ZendeskErrorKind = "sesion" | "permiso" | "no-existe" | "conflicto" | "limite" | "validacion" | "red" | "servidor";
@@ -30,8 +30,26 @@ const SOLVED_WINDOW_MS = 60 * 86_400_000;
 const MAX_COMMENT_PAGES = 5;
 /** Un ticket admite 5.000 comentarios. */
 export const ALL_COMMENT_PAGES = 50;
+/** Cuánto historial se lee de un ticket para saber cuándo entró y salió del grupo: hasta 1.000 cambios. */
+const STAY_PAGES = 10;
 const MAX_IMAGE = 15_000_000;
-const IMAGE = /^image\/(png|jpeg|gif|webp)$/;
+const IMAGE = /^image\/(png|x-png|jpe?g|pjpeg|gif|webp)$/;
+/** Páginas a las que Zendesk manda cuando pide iniciar sesión. */
+const LOGIN_PATH = /^\/(access|auth|login)(\/|$)|\/signin$/;
+
+/** Si parece una imagen. Zendesk a veces la entrega como archivo genérico: ahí decide el nombre. */
+function isPicture(type: string, name: string): boolean {
+  const t = type.split(";")[0].trim().toLowerCase();
+  return IMAGE.test(t) || ((!t || t.endsWith("/octet-stream")) && /\.(png|jpe?g|gif|webp)$/i.test(name));
+}
+/** Qué imagen es según su contenido, que no depende de cómo la rotulen. Nulo si no es ninguna de las que se muestran. */
+function pictureType(data: Buffer): string | null {
+  const text = data.toString("latin1", 0, 12);
+  if (text.startsWith("\x89PNG\r\n\x1a\n")) return "image/png";
+  if (text.startsWith("\xff\xd8\xff")) return "image/jpeg";
+  if (/^GIF8[79]a/.test(text)) return "image/gif";
+  return /^RIFF[^]{4}WEBP/.test(text) ? "image/webp" : null;
+}
 /** Dónde guarda Zendesk los archivos, además de la dirección de la cuenta. */
 const FILE_HOST = /\.(zendesk|zdusercontent|zdassets)\.com$/;
 
@@ -239,10 +257,15 @@ export function createZendesk(deps: ZendeskDeps) {
     return out;
   }
 
+  /** Grupos a los que pertenece la persona. */
+  async function groupIds(m: Me): Promise<number[]> {
+    const res = await request("GET", "/api/v2/users/" + m.id + "/group_memberships.json?per_page=100");
+    return ((res.group_memberships as Raw[]) ?? []).map((g) => num(g.group_id)).filter((x) => x !== null);
+  }
+
   /** Condición de búsqueda con los grupos de la persona, o null si no tiene. */
   async function myGroups(m: Me): Promise<string | null> {
-    const res = await request("GET", "/api/v2/users/" + m.id + "/group_memberships.json?per_page=100");
-    const ids = ((res.group_memberships as Raw[]) ?? []).map((g) => num(g.group_id)).filter((x) => x !== null);
+    const ids = await groupIds(m);
     // Varias condiciones del mismo campo se suman (o una, u otra) en la búsqueda de Zendesk.
     return ids.length ? ids.map((id) => "group:" + id).join(" ") : null;
   }
@@ -373,8 +396,17 @@ export function createZendesk(deps: ZendeskDeps) {
 
   /** Una imagen de un comentario. La sesión solo se envía a la dirección de la cuenta, nunca al sitio donde está el archivo. */
   async function image(id: number): Promise<{ type: string; data: Buffer }> {
-    const a = (await request("GET", "/api/v2/attachments/" + id + ".json")).attachment as Raw | undefined;
-    if (!a || a.deleted === true || a.malware_scan_result === "malware_found" || !IMAGE.test(str(a.content_type))) throw no("Esa imagen no se puede mostrar.");
+    let a: Raw | undefined;
+    try {
+      a = (await request("GET", "/api/v2/attachments/" + id + ".json")).attachment as Raw | undefined;
+    } catch (e) {
+      if (!(e instanceof ZendeskError) || (e.kind !== "permiso" && e.kind !== "no-existe")) throw e;
+      // Algunas cuentas no dejan consultar el adjunto suelto: sirve la dirección que ya vino con el comentario.
+      const url = pictures.get(id);
+      if (!url) throw no("Zendesk no encontró la imagen o no te permite verla.");
+      return download(url);
+    }
+    if (!a || a.deleted === true || a.malware_scan_result === "malware_found" || !isPicture(str(a.content_type), str(a.file_name))) throw no("Esa imagen no se puede mostrar.");
     if (Number(a.size) > MAX_IMAGE) throw no("La imagen es demasiado grande para mostrarla aquí.");
     return download(str(a.content_url));
   }
@@ -387,39 +419,54 @@ export function createZendesk(deps: ZendeskDeps) {
   }
 
   const media = new Map<string, string>();
+  const pictures = new Map<number, string>();
   const no = (why: string) => new ZendeskError("validacion", why);
 
+  /**
+   * Un adjunto puede venir con la dirección de otra marca o con una propia de la empresa. Es el mismo archivo de la
+   * cuenta, así que primero se pide a la dirección donde la persona tiene su sesión.
+   */
   async function download(from: string): Promise<{ type: string; data: Buffer }> {
     const session = deps.session();
     if (!session) throw new ZendeskError("sesion", "Zendesk no está conectado.");
-    let url = from;
+    if (!URL.canParse(from)) throw no("Zendesk no dio una dirección válida para la imagen.");
+    const u = new URL(from);
+    if (u.origin !== session.baseUrl && u.pathname.startsWith("/attachments/token/")) {
+      const found = await fetchImage(session.baseUrl + u.pathname + u.search, session).catch(() => null);
+      if (found) return found;
+    }
+    return fetchImage(from, session);
+  }
+
+  async function fetchImage(from: string, session: ZendeskSession): Promise<{ type: string; data: Buffer }> {
+    let u = new URL(from);
     for (let hop = 0; hop < 5; hop++) {
-      if (!URL.canParse(url)) break;
-      const u = new URL(url);
       const own = u.origin === session.baseUrl;
-      if (!own && (u.protocol !== "https:" || !FILE_HOST.test(u.hostname))) break;
-      const headers: Record<string, string> = { accept: "image/*", "user-agent": UA };
+      if (!own && (u.protocol !== "https:" || !FILE_HOST.test(u.hostname))) throw no("Zendesk la entrega desde " + u.hostname + ", una dirección que TikZen no reconoce.");
+      if (hop > 0 && LOGIN_PATH.test(u.pathname)) throw no("Zendesk pidió iniciar sesión en " + u.hostname + " para entregar la imagen.");
+      const headers: Record<string, string> = { accept: "image/*,*/*;q=0.8", "user-agent": UA };
       if (own && session.kind === "oauth") headers.authorization = "Bearer " + session.token;
       else if (own && session.kind === "cookies") headers.cookie = cookieHeader(session.cookies);
       let res: Response;
+      let data: Buffer;
       try {
         res = await fetch(u, { headers, redirect: "manual", signal: AbortSignal.timeout(timeoutMs) });
-        if (res.status >= 300 && res.status < 400) {
-          url = new URL(res.headers.get("location") ?? "", u).href;
-          await res.body?.cancel();
-          continue;
-        }
-        const type = (res.headers.get("content-type") ?? "").split(";")[0].trim();
-        if (!res.ok || !IMAGE.test(type) || Number(res.headers.get("content-length")) > MAX_IMAGE) {
-          await res.body?.cancel();
-          break;
-        }
-        const data = Buffer.from(await res.arrayBuffer());
-        if (data.length > MAX_IMAGE) break;
-        return { type, data };
+        const skip = !res.ok || Number(res.headers.get("content-length")) > MAX_IMAGE;
+        if (skip) await res.body?.cancel();
+        data = skip ? Buffer.alloc(0) : Buffer.from(await res.arrayBuffer());
       } catch {
-        throw new ZendeskError("red", "No se pudo descargar la imagen.");
+        throw new ZendeskError("red", "No se pudo descargar la imagen de " + u.hostname + ".");
       }
+      const next = res.headers.get("location");
+      if (res.status >= 300 && res.status < 400 && next && URL.canParse(next, u.href)) {
+        u = new URL(next, u);
+        continue;
+      }
+      if (!res.ok) throw no(u.hostname + " respondió con un error (" + res.status + ") al pedir la imagen.");
+      if (!data.length || data.length > MAX_IMAGE) throw no(data.length || Number(res.headers.get("content-length")) > MAX_IMAGE ? "La imagen es demasiado grande para mostrarla aquí." : "La imagen llegó vacía.");
+      const type = pictureType(data);
+      if (!type) throw no("Lo que entregó " + u.hostname + " no es una imagen PNG, JPG, GIF o WebP.");
+      return { type, data };
     }
     throw no("Zendesk no entregó la imagen.");
   }
@@ -485,13 +532,21 @@ export function createZendesk(deps: ZendeskDeps) {
     return { ticket, comments: all, truncated, ...(log.error ? { chatError: log.error } : {}) };
   }
 
-  const file = (a: Raw): TicketFile => ({ id: Number(a.id), name: str(a.file_name), size: Number(a.size) || 0, image: IMAGE.test(str(a.content_type)), url: safeUrl(str(a.content_url)) });
+  function file(a: Raw): TicketFile {
+    const url = safeUrl(str(a.content_url));
+    const image = isPicture(str(a.content_type), str(a.file_name)) && a.malware_scan_result !== "malware_found";
+    if (image && url) {
+      if (pictures.size > 2000) pictures.clear();
+      pictures.set(Number(a.id), url);
+    }
+    return { id: Number(a.id), name: str(a.file_name), size: Number(a.size) || 0, image, url };
+  }
   const safeUrl = (u: string) => (/^https:\/\//.test(u) || (base() && u.startsWith(base() + "/")) ? u : null);
   const files = (list: unknown) => ((list as Raw[] | undefined) ?? []).filter((a) => a.deleted !== true).map(file);
 
   /** Archivo que viene dentro de un mensaje, no como adjunto del ticket. */
   function mediaFile(id: string, name: string, type: string, size: number, url: string): TicketFile {
-    const image = IMAGE.test(type) && safeUrl(url) !== null;
+    const image = isPicture(type, name) && safeUrl(url) !== null;
     if (image) {
       if (media.size > 2000) media.clear();
       media.set(id, url);
@@ -618,6 +673,55 @@ export function createZendesk(deps: ZendeskDeps) {
     return out;
   }
 
+  /**
+   * Períodos del ticket en los grupos dados, según su historial. Empieza uno cuando llega al grupo o se reabre, y
+   * termina cuando pasa a otro grupo o se resuelve. El cierre automático de Zendesk, días después, no cuenta.
+   */
+  async function stays(t: Ticket, groups: Set<number>): Promise<Stay[]> {
+    const audits: Raw[] = [];
+    let complete = false;
+    for (let page = 1; page <= STAY_PAGES && !complete; page++) {
+      const res = await request("GET", "/api/v2/tickets/" + t.id + "/audits.json?sort_order=desc&per_page=100&page=" + page);
+      audits.push(...((res.audits as Raw[]) ?? []));
+      complete = !res.next_page;
+    }
+    audits.sort((a, b) => str(a.created_at).localeCompare(str(b.created_at)) || Number(a.id) - Number(b.id));
+    const id = (v: unknown) => Number(v) || null;
+    const solved = (v: unknown) => v === "solved" || v === "closed";
+    // Una regla puede cambiar lo mismo varias veces en un instante: vale cómo quedó.
+    const last = (a: Raw, type: string, field: string) => ((a.events as Raw[]) ?? []).findLast((e) => e.type === type && e.field_name === field);
+    const moves = audits.map((a) => last(a, "Change", "group_id"));
+    const created = audits.map((a) => last(a, "Create", "group_id")).find(Boolean);
+    const firstMove = audits.flatMap((a) => (a.events as Raw[]) ?? []).find((e) => e.type === "Change" && e.field_name === "group_id");
+    let group = created ? id(created.value) : firstMove ? id(firstMove.previous_value) : t.groupId;
+    let done = audits.some((a) => solved(last(a, "Create", "status")?.value));
+
+    const out: Stay[] = [];
+    const inside = () => group !== null && groups.has(group) && !done;
+    // Con el historial incompleto no se sabe cuándo llegó por primera vez: se cuenta desde el siguiente ingreso.
+    if (group !== null && groups.has(group) && complete) out.push({ groupId: group, from: t.createdAt, to: done ? t.createdAt : null });
+    let open = inside() && complete;
+    audits.forEach((a, i) => {
+      const before = group;
+      const was = inside();
+      if (moves[i]) group = id(moves[i]!.value);
+      const status = last(a, "Change", "status");
+      const own = known().find((s) => s.id === Number(last(a, "Change", "custom_status_id")?.value));
+      if (status) done = solved(status.value);
+      else if (own) done = own.category === "solved";
+      const at = str(a.created_at);
+      if (open && (!inside() || group !== before)) {
+        out.at(-1)!.to = at;
+        open = false;
+      }
+      if (inside() && (!was || group !== before)) {
+        out.push({ groupId: group!, from: at, to: null });
+        open = true;
+      }
+    });
+    return out;
+  }
+
   /** Grupos a los que se puede pasar un ticket. */
   async function assignableGroups(): Promise<AssignGroup[]> {
     const out: AssignGroup[] = [];
@@ -691,7 +795,7 @@ export function createZendesk(deps: ZendeskDeps) {
     };
   }
 
-  return { me, statuses, listTickets, groupTickets, getTicket, comments, detail, search, workedTickets, history, image, chatImage, events, ticketsById, assignableGroups, groupAgents, views, updateTicket, resetToken: () => void (csrf = null) };
+  return { me, statuses, groupIds, stays, listTickets, groupTickets, getTicket, comments, detail, search, workedTickets, history, image, chatImage, events, ticketsById, assignableGroups, groupAgents, views, updateTicket, resetToken: () => void (csrf = null) };
 }
 
 export type Zendesk = ReturnType<typeof createZendesk>;

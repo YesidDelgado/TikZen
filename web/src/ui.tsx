@@ -104,7 +104,7 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
 }
 
 /** Ventana sobre la página: centrada o como panel lateral. Escape y el fondo la cierran. */
-export function Dialog({ title, onClose, children, side = false, wide = false, header }: { title: string; onClose(): void; children: ReactNode; side?: boolean; wide?: boolean; header?: ReactNode }) {
+export function Dialog({ title, onClose, children, side = false, wide = false, full = false, header }: { title: string; onClose(): void; children: ReactNode; side?: boolean; wide?: boolean; full?: boolean; header?: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   const close = useRef(onClose);
   close.current = onClose;
@@ -116,7 +116,7 @@ export function Dialog({ title, onClose, children, side = false, wide = false, h
   return (
     <dialog
       ref={ref}
-      className={side ? "side" : wide ? "modal wide" : "modal"}
+      className={side ? "side" : full ? "modal full" : wide ? "modal wide" : "modal"}
       aria-label={title}
       onCancel={(e) => {
         if (e.target !== ref.current) return;

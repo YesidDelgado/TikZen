@@ -1,7 +1,8 @@
 import { Bookmark, Columns3, ExternalLink, Eye, Rows3, Search, User, Users } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { isOpen, solvedOn } from "../../../shared/metrics.ts";
-import { PRIORITY_LABEL, STATUS_ORDER, type AppState, type Priority, type Ticket, type TicketScope } from "../../../shared/types.ts";
+import { PRIORITY_LABEL, STATUS_ORDER, type AppState, type Managed, type Priority, type Ticket, type TicketScope } from "../../../shared/types.ts";
+import { daysOn, managedDays } from "../../../shared/workdays.ts";
 import { api, useApi } from "../api.ts";
 import { ago, full } from "../format.ts";
 import { go } from "../nav.ts";
@@ -24,12 +25,25 @@ export function Deadline({ ticket: t }: { ticket: Ticket }) {
   );
 }
 
+export const DaysCount = ({ days, title, label = false }: { days: number; title: string; label?: boolean }) => (
+  <span className="managed" title={title}>
+    {days} {days === 1 ? "día" : "días"}
+    {label && " en gestión"}
+  </span>
+);
+
+/** Días hábiles desde que el ticket llegó al grupo. No muestra nada si no está en un grupo de la persona. */
+export function ManagedDays({ ticket: t, all, label }: { ticket: Ticket; all: Managed | undefined; label?: boolean }) {
+  const days = managedDays(t, all);
+  return days === null ? null : <DaysCount days={days} title={"Días hábiles en " + (t.group ?? "tu grupo") + ". Llegó el " + full(all![t.id]!.at(-1)!.from)} label={label} />;
+}
+
 /** Quién tiene el ticket. */
 const holder = (t: Ticket) => (t.assigneeId === null ? "Sin asignar" : (t.assignee ?? "Otra persona"));
 type View = "mios" | "grupos" | "vista" | "siguiendo";
 const VIEW_TEXT: Record<View, string> = { mios: "Asignados a ti", grupos: "De tus grupos, los tenga quien los tenga", vista: "De la vista elegida en Ajustes", siguiendo: "Los que marcaste con Seguir" };
 
-function Card({ t, who }: { t: Ticket; who: boolean }) {
+function Card({ t, who, managed }: { t: Ticket; who: boolean; managed: Managed | undefined }) {
   return (
     <button type="button" className="ticket" onClick={() => go("tickets", t.id)}>
       <span className="ticket-top">
@@ -41,12 +55,20 @@ function Card({ t, who }: { t: Ticket; who: boolean }) {
         {t.requester} · {ago(t.updatedAt)}
       </span>
       {who && <span className={"holder" + (t.assigneeId === null ? " none" : "")}>{holder(t)}</span>}
+      <ManagedDays ticket={t} all={managed} label />
       <Deadline ticket={t} />
     </button>
   );
 }
 
-export function Table({ list, who = false }: { list: Ticket[]; who?: boolean }) {
+/** Con `day`, los días en gestión son los que el ticket llevaba ese día. */
+export function Table({ list, who = false, day = "" }: { list: Ticket[]; who?: boolean; day?: string }) {
+  const managed = useApi<Managed>("/api/gestion", "gestion").data;
+  const daysCell = (t: Ticket) => {
+    if (!day) return managedDays(t, managed) === null ? "—" : <ManagedDays ticket={t} all={managed} />;
+    const days = daysOn(managed?.[t.id], day);
+    return days === null ? "—" : <DaysCount days={days} title="Días hábiles que llevaba ese día" />;
+  };
   return (
     <div className="table-wrap">
       <table className="table">
@@ -58,6 +80,7 @@ export function Table({ list, who = false }: { list: Ticket[]; who?: boolean }) 
             {who && <th>Responsable</th>}
             <th>Estado</th>
             <th>Prioridad</th>
+            <th title="Días hábiles desde la última vez que llegó a tu grupo">Días en gestión</th>
             <th>Vence</th>
             <th>Actualizado</th>
           </tr>
@@ -77,6 +100,7 @@ export function Table({ list, who = false }: { list: Ticket[]; who?: boolean }) 
                 <StatusPill ticket={t} />
               </td>
               <td>{t.priority ? PRIORITY_LABEL[t.priority] : "—"}</td>
+              <td className="num">{daysCell(t)}</td>
               <td>
                 <Deadline ticket={t} />
               </td>
@@ -101,6 +125,7 @@ export function Tickets({ state, openId }: { state: AppState; openId: number | n
   const followed = useApi<Ticket[]>(local ? "/api/tickets" : null, "tickets");
   const other = useApi<TicketScope>(local ? null : view === "siguiendo" ? "/api/tickets/siguiendo/lista" : "/api/tickets/alcance?ver=" + view, "tickets");
   const marked = useApi<number[]>(agent ? "/api/tickets/siguiendo" : null, "tickets");
+  const managed = useApi<Managed>("/api/gestion", "gestion").data;
   // En estas dos hay tickets de varias personas y grupos.
   const mixed = view === "grupos" || view === "siguiendo";
   const missing = (view === "siguiendo" && other.data?.missing) || [];
@@ -277,7 +302,7 @@ export function Tickets({ state, openId }: { state: AppState; openId: number | n
                   <span className="meta">{list.length}</span>
                 </header>
                 {list.map((t) => (
-                  <Card key={t.id} t={t} who={view !== "mios"} />
+                  <Card key={t.id} t={t} who={view !== "mios"} managed={managed} />
                 ))}
               </section>
             );

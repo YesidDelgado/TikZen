@@ -1,12 +1,14 @@
 /** Registros de la bitácora: filtros, tabla compacta y detalle con el historial del ticket. */
 import { Pencil, Ticket as TicketIcon, Trash2, X } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { byRecent, countBy, filterLog, logTone, NO_FILTER, type LogField, type LogFilter, type LogTone } from "../../../shared/logstats.ts";
-import type { LogEntry, LogInput } from "../../../shared/types.ts";
-import { api } from "../api.ts";
+import type { LogEntry, LogInput, Managed } from "../../../shared/types.ts";
+import { loggedDays } from "../../../shared/workdays.ts";
+import { api, useApi } from "../api.ts";
 import { go } from "../nav.ts";
 import { ActionButton, Button, Dialog } from "../ui.tsx";
 import { LogForm } from "./LogForm.tsx";
+import { DaysCount } from "./Tickets.tsx";
 
 const PAGE = 25;
 const DATE = new Intl.DateTimeFormat("es-CO", { day: "numeric", month: "short", year: "numeric" });
@@ -100,15 +102,34 @@ export function LogResult({ list, all, value, onChange }: { list: LogEntry[]; al
   );
 }
 
-function LogDetail({ entry: e, all, onOpen, onEdit, onDrop, onClose }: { entry: LogEntry; all: LogEntry[]; onOpen(e: LogEntry): void; onEdit(): void; onDrop(): void; onClose(): void }) {
+/** En qué día de gestión iba el ticket en cada registro. No se guarda en la bitácora: sale del historial de Zendesk. */
+function useLogDays() {
+  const ready = useApi<boolean>("/api/bitacora/gestion", "bitacora", "tickets");
+  const managed = useApi<Managed>("/api/gestion", "gestion").data;
+  const note = ready.error
+    ? "No se pudieron traer de Zendesk los días en gestión. Tus registros están completos."
+    : ready.data === false
+      ? "Para ver los días en gestión, conecta Zendesk con una cuenta de agente."
+      : "Días en gestión: cuántos días hábiles llevaba el ticket en tu grupo el día de ese registro, según Zendesk. Con “—”, ese día aún no había llegado a tu grupo o su historial no se ha leído.";
+  return {
+    note,
+    of(e: LogEntry): ReactNode {
+      const days = loggedDays(e, managed);
+      return days === null ? "—" : <DaysCount days={days} title={"Días hábiles en tu grupo hasta el " + logDate(e.fechaGestion)} />;
+    },
+  };
+}
+
+function LogDetail({ entry: e, all, days, onOpen, onEdit, onDrop, onClose }: { entry: LogEntry; all: LogEntry[]; days: ReactNode; onOpen(e: LogEntry): void; onEdit(): void; onDrop(): void; onClose(): void }) {
   const history = all.filter((x) => x.ticketId === e.ticketId).sort(byRecent);
-  const facts = [
+  const facts: [string, ReactNode][] = [
     ["Gestión", logDate(e.fechaGestion)],
     ["Inicio", logDate(e.fechaInicio)],
     ["Fin", logDate(e.fechaFin)],
     ["Sprint", e.sprint || "—"],
     ["Área", e.area || "—"],
     ["Responsable", e.responsable || "—"],
+    ["Días en gestión", days],
   ];
   return (
     <Dialog
@@ -171,6 +192,7 @@ function LogDetail({ entry: e, all, onOpen, onEdit, onDrop, onClose }: { entry: 
 }
 
 export function LogTable({ list, all }: { list: LogEntry[]; all: LogEntry[] }) {
+  const days = useLogDays();
   const [limit, setLimit] = useState(PAGE);
   const [open, setOpen] = useState<LogEntry | null>(null);
   const [edit, setEdit] = useState<{ value: LogInput; id: number } | null>(null);
@@ -189,6 +211,7 @@ export function LogTable({ list, all }: { list: LogEntry[]; all: LogEntry[] }) {
                 <th>Requerimiento</th>
                 <th>Observación</th>
                 <th>Estado</th>
+                <th title="Días hábiles que llevaba en tu grupo el día del registro">Días en gestión</th>
               </tr>
             </thead>
             <tbody>
@@ -212,12 +235,14 @@ export function LogTable({ list, all }: { list: LogEntry[]; all: LogEntry[] }) {
                   <td>
                     <LogPill estado={e.estado} />
                   </td>
+                  <td className="num">{days.of(e)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
+      {list.length > 0 && <p className="meta">{days.note}</p>}
       {list.length > 0 && list.length <= limit && list.length < all.length && <p className="meta log-end">No hay más registros con estos filtros.</p>}
       {list.length > limit && (
         <div className="row">
@@ -231,6 +256,7 @@ export function LogTable({ list, all }: { list: LogEntry[]; all: LogEntry[] }) {
         <LogDetail
           entry={open}
           all={all}
+          days={days.of(open)}
           onOpen={setOpen}
           onClose={() => setOpen(null)}
           onEdit={() => {

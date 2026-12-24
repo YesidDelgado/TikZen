@@ -1,10 +1,11 @@
 import { Filter, RefreshCw, X } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { AGES, ageLabel, boardMetrics, deadlineOf, isOpen } from "../../../shared/metrics.ts";
-import { PRIORITY_LABEL, STATUS_ORDER, type AppState, type LogEntry, type Priority, type Ticket } from "../../../shared/types.ts";
+import { PRIORITY_LABEL, STATUS_ORDER, type AppState, type LogEntry, type Managed, type Priority, type Ticket } from "../../../shared/types.ts";
+import { arrivedOn, managedOn } from "../../../shared/workdays.ts";
 import { api, useApi } from "../api.ts";
 import { Bars, Trend } from "../charts.tsx";
-import { ago, duration } from "../format.ts";
+import { ago, duration, today } from "../format.ts";
 import { go } from "../nav.ts";
 import { ActionButton, Banner, Button, Empty, Loading, Segmented } from "../ui.tsx";
 import { LogBoard } from "./LogBoard.tsx";
@@ -15,6 +16,10 @@ const NO_PRIORITY = "Sin prioridad";
 const OTHERS = "Otros";
 const TOP = 7;
 const PAGE = 25;
+/** Hasta dónde llegan los resueltos que se guardan. */
+const MAX_DAYS_BACK = 59;
+const LONG_DAY = new Intl.DateTimeFormat("es-CO", { weekday: "long", day: "numeric", month: "long" });
+const dayOf = (at: string) => new Date(at).toLocaleDateString("sv-SE");
 const priorityOf = (t: Ticket) => (t.priority ? PRIORITY_LABEL[t.priority] : NO_PRIORITY);
 const names = (list: (string | null)[]) => [...new Set(list.filter((x) => x !== null))].sort((a, b) => a.localeCompare(b, "es"));
 
@@ -73,6 +78,12 @@ function ZendeskBoard({ state, tabs }: { state: AppState; tabs: ReactNode }) {
   const [group, setGroup] = useState("");
   const [organization, setOrganization] = useState("");
   const [priority, setPriority] = useState<Priority | "">("");
+  const managed = useApi<Managed>("/api/gestion", "gestion").data;
+  /** Un día en vez del período: qué tickets estaban en gestión y cuántos días llevaban. */
+  const [typed, setTyped] = useState("");
+  const firstDay = dayOf(new Date(Date.now() - MAX_DAYS_BACK * 86_400_000).toISOString());
+  // Mientras se escribe una fecha a mano pasa por valores que aún no sirven.
+  const day = typed >= firstDay && typed <= today() ? typed : "";
   /** Lo elegido en un gráfico o indicador, como "estado:En curso". Filtra la tabla de abajo. */
   const [pick, setPick] = useState<string | null>(null);
   const [limit, setLimit] = useState(PAGE);
@@ -87,40 +98,60 @@ function ZendeskBoard({ state, tabs }: { state: AppState; tabs: ReactNode }) {
   const near = active.filter((t) => deadlineOf(t) > now && deadlineOf(t) - now <= state.settings.slaMinutes * 60_000);
   const stale = active.filter((t) => (t.status === "new" || t.status === "open") && now - Date.parse(t.updatedAt) > state.settings.staleDays * 86_400_000);
 
+  const staysOf = (t: Ticket) => managed?.[t.id] ?? [];
+  const inDay = day ? slice.filter((t) => managedOn(staysOf(t), day)) : [];
+  const arrived = inDay.filter((t) => arrivedOn(staysOf(t), day));
+  const solvedThen = inDay.filter((t) => {
+    const end = staysOf(t).at(-1)?.to;
+    return !isOpen(t) && end && dayOf(end) === day;
+  });
+  const unread = day && managed ? slice.filter((t) => managed[t.id] === undefined).length : 0;
+  // Sin un día elegido, los gráficos y la tabla parten de los activos de hoy.
+  const base = day ? inDay : active;
+
   const tally = (list: Ticket[], of: (t: Ticket) => string) => {
     const c = new Map<string, number>();
     for (const t of list) c.set(of(t), (c.get(of(t)) ?? 0) + 1);
     return c;
   };
   const statusRank = new Map(state.zendesk.statuses.map((s, i) => [s.label, i]));
-  const categoryOf = new Map(active.map((t) => [t.statusLabel, STATUS_ORDER.indexOf(t.status)]));
-  const byStatus = [...tally(active, (t) => t.statusLabel)].sort(([a], [b]) => categoryOf.get(a)! - categoryOf.get(b)! || (statusRank.get(a) ?? 0) - (statusRank.get(b) ?? 0));
+  const categoryOf = new Map(base.map((t) => [t.statusLabel, STATUS_ORDER.indexOf(t.status)]));
+  const byStatus = [...tally(base, (t) => t.statusLabel)].sort(([a], [b]) => categoryOf.get(a)! - categoryOf.get(b)! || (statusRank.get(a) ?? 0) - (statusRank.get(b) ?? 0));
   const ages = tally(active, (t) => ageLabel(t, now));
-  const priorities = tally(active, priorityOf);
+  const priorities = tally(base, priorityOf);
   const inPeriod = slice.filter((t) => new Date(t.createdAt).toLocaleDateString("sv-SE") >= m.series[0].day);
-  const requesters = [...tally(inPeriod, (t) => t.requester)].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "es"));
+  const asked = day ? inDay : inPeriod;
+  const requesters = [...tally(asked, (t) => t.requester)].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "es"));
   const leaders = requesters.slice(0, TOP);
   const rest = requesters.slice(TOP).reduce((sum, [, count]) => sum + count, 0);
 
   const [kind, value] = pick ? [pick.slice(0, pick.indexOf(":")), pick.slice(pick.indexOf(":") + 1)] : ["", ""];
   const byDeadline = (a: Ticket, b: Ticket) => (deadlineOf(a) === deadlineOf(b) ? a.updatedAt.localeCompare(b.updatedAt) : deadlineOf(a) - deadlineOf(b));
   const views: Record<string, [title: string, list: Ticket[]]> = {
-    estado: ["Activos en estado “" + value + "”", active.filter((t) => t.statusLabel === value)],
+    estado: [(day ? "Hoy en estado “" : "Activos en estado “") + value + "”", base.filter((t) => t.statusLabel === value)],
     antiguedad: ["Activos con antigüedad: " + value.toLowerCase(), active.filter((t) => ageLabel(t, now) === value)],
-    prioridad: ["Activos con prioridad: " + value.toLowerCase(), active.filter((t) => priorityOf(t) === value)],
-    solicitante: ["Creados en el período por " + (value === OTHERS ? "otras personas" : value), inPeriod.filter((t) => (value === OTHERS ? !leaders.some(([name]) => name === t.requester) : t.requester === value))],
+    prioridad: [(day ? "Con prioridad: " : "Activos con prioridad: ") + value.toLowerCase(), base.filter((t) => priorityOf(t) === value)],
+    solicitante: [(day ? "Pedidos por " : "Creados en el período por ") + (value === OTHERS ? "otras personas" : value), asked.filter((t) => (value === OTHERS ? !leaders.some(([name]) => name === t.requester) : t.requester === value))],
     vencimiento: ["Vencidos o por vencer", [...late, ...near]],
     quietos: ["Sin movimiento", stale],
+    llegaron: ["Llegaron ese día", arrived],
+    resueltos: ["Resueltos ese día", solvedThen],
+    siguen: ["Siguen activos hoy", inDay.filter(isOpen)],
   };
-  const [title, unsorted] = views[kind] ?? ["Tickets activos, primero lo que vence antes", active];
+  const [title, unsorted] = views[kind] ?? (day ? ["En gestión el " + LONG_DAY.format(new Date(day + "T12:00:00")), inDay] : ["Tickets activos, primero lo que vence antes", active]);
   const detail = [...unsorted].sort(byDeadline);
   const toggle = (next: string) => {
     setPick(pick === next ? null : next);
     setLimit(PAGE);
   };
+  const pickDay = (next: string) => {
+    setTyped(next);
+    setPick(null);
+    setLimit(PAGE);
+  };
   const compare = (a: number, b: number) => (a === b ? "Igual que" : Math.abs(a - b) + (a > b ? " más que" : " menos que")) + " los " + n + " días anteriores";
   const before = (v: number | null) => (v === null ? "Sin datos del período anterior" : "Antes: " + duration(v));
-  const filtered = Boolean(group || organization || priority || pick);
+  const filtered = Boolean(group || organization || priority || pick || day);
   const select = (label: string, everything: string, v: string, set: (v: string) => void, options: [string, string][]) => (
     <select value={v} aria-label={label} onChange={(e) => set(e.target.value)}>
       <option value="">{everything}</option>
@@ -161,14 +192,22 @@ function ZendeskBoard({ state, tabs }: { state: AppState; tabs: ReactNode }) {
           <div className="toolbar">
             <Segmented
               label="Período"
-              value={days}
-              onChange={setDays}
+              value={day ? "" : days}
+              onChange={(v) => {
+                if (v) setDays(v);
+                pickDay("");
+              }}
               options={[
                 ["7", "7 días"],
                 ["14", "14 días"],
                 ["30", "30 días"],
               ]}
             />
+            <span className="dates">
+              <label>
+                Día <input type="date" className={day ? "on" : undefined} value={typed} min={firstDay} max={today()} onChange={(e) => pickDay(e.target.value)} />
+              </label>
+            </span>
             {select("Grupo", "Todos los grupos", group, setGroup, names(all.map((t) => t.group)).map((g) => [g, g]))}
             {select("Organización", "Todas las organizaciones", organization, setOrganization, names(all.map((t) => t.organization)).map((o) => [o, o]))}
             {select("Prioridad", "Toda prioridad", priority, (v) => setPriority(v as Priority | ""), (["urgent", "high", "normal", "low"] as const).map((p) => [p, PRIORITY_LABEL[p]]))}
@@ -180,31 +219,50 @@ function ZendeskBoard({ state, tabs }: { state: AppState; tabs: ReactNode }) {
                   setGroup("");
                   setOrganization("");
                   setPriority("");
-                  setPick(null);
+                  pickDay("");
                 }}
               >
                 Quitar filtros
               </Button>
             )}
           </div>
-          <div className="tiles">
-            <Kpi label="Activos ahora" value={active.length} note={active.length === 1 ? "ticket por resolver" : "tickets por resolver"} active={!pick} onClick={() => setPick(null)} />
-            <Kpi label="Vencidos o por vencer" value={late.length + near.length} note={late.length + (late.length === 1 ? " vencido, " : " vencidos, ") + near.length + " por vencer"} tone={late.length ? "bad" : near.length ? "warn" : undefined} active={kind === "vencimiento"} onClick={() => toggle("vencimiento:")} />
-            <Kpi label="Sin movimiento" value={stale.length} note={"más de " + state.settings.staleDays + " días"} tone={stale.length ? "warn" : undefined} active={kind === "quietos"} onClick={() => toggle("quietos:")} />
-            <Kpi label="Creados" value={m.created} note={compare(m.created, m.createdBefore)} />
-            <Kpi label="Resueltos" value={m.solved} note={compare(m.solved, m.solvedBefore)} />
-            <Kpi label="Primera respuesta" value={duration(m.firstReply)} note={before(m.firstReplyBefore)} />
-            <Kpi label="Tiempo de solución" value={duration(m.resolution)} note={before(m.resolutionBefore)} />
-          </div>
-          <div className="columns wide-left">
-            <Trend series={m.series} created={m.created} solved={m.solved} />
-            <Bars title="Activos por estado" rows={byStatus.map(([label, count]) => ({ label, count }))} selected={kind === "estado" ? value : null} onPick={(l) => toggle("estado:" + l)} />
-          </div>
-          <div className="thirds">
-            <Bars title="Activos por antigüedad" rows={AGES.map(([label]) => ({ label, count: ages.get(label) ?? 0 }))} selected={kind === "antiguedad" ? value : null} onPick={(l) => toggle("antiguedad:" + l)} />
-            <Bars title="Activos por prioridad" rows={[...["urgent", "high", "normal", "low"].map((p) => PRIORITY_LABEL[p as Priority]), ...(priorities.has(NO_PRIORITY) ? [NO_PRIORITY] : [])].map((label) => ({ label, count: priorities.get(label) ?? 0 }))} selected={kind === "prioridad" ? value : null} onPick={(l) => toggle("prioridad:" + l)} />
-            <Bars title="Quién más solicita" note={"Creados en los últimos " + n + " días"} rows={[...leaders, ...(rest ? [[OTHERS, rest] as const] : [])].map(([label, count]) => ({ label, count }))} selected={kind === "solicitante" ? value : null} onPick={(l) => toggle("solicitante:" + l)} />
-          </div>
+          {day ? (
+            <>
+              <div className="tiles">
+                <Kpi label="En gestión ese día" value={inDay.length} note={inDay.length === 1 ? "ticket en tu grupo" : "tickets en tu grupo"} active={!pick} onClick={() => setPick(null)} />
+                <Kpi label="Llegaron" value={arrived.length} note="ese día, nuevos o de vuelta" active={kind === "llegaron"} onClick={() => toggle("llegaron:")} />
+                <Kpi label="Resueltos" value={solvedThen.length} note="ese día" active={kind === "resueltos"} onClick={() => toggle("resueltos:")} />
+                <Kpi label="Siguen activos" value={inDay.filter(isOpen).length} note="hoy" active={kind === "siguen"} onClick={() => toggle("siguen:")} />
+              </div>
+              {unread > 0 && <p className="meta">{unread === 1 ? "Falta leer el historial de 1 ticket" : "Falta leer el historial de " + unread + " tickets"}: aparecerán solos.</p>}
+              <div className="thirds">
+                <Bars title="Por estado actual" rows={byStatus.map(([label, count]) => ({ label, count }))} selected={kind === "estado" ? value : null} onPick={(l) => toggle("estado:" + l)} />
+                <Bars title="Por prioridad" rows={[...["urgent", "high", "normal", "low"].map((p) => PRIORITY_LABEL[p as Priority]), ...(priorities.has(NO_PRIORITY) ? [NO_PRIORITY] : [])].map((label) => ({ label, count: priorities.get(label) ?? 0 }))} selected={kind === "prioridad" ? value : null} onPick={(l) => toggle("prioridad:" + l)} />
+                <Bars title="Quién más solicita" note="Entre los de ese día" rows={[...leaders, ...(rest ? [[OTHERS, rest] as const] : [])].map(([label, count]) => ({ label, count }))} selected={kind === "solicitante" ? value : null} onPick={(l) => toggle("solicitante:" + l)} />
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="tiles">
+                <Kpi label="Activos ahora" value={active.length} note={active.length === 1 ? "ticket por resolver" : "tickets por resolver"} active={!pick} onClick={() => setPick(null)} />
+                <Kpi label="Vencidos o por vencer" value={late.length + near.length} note={late.length + (late.length === 1 ? " vencido, " : " vencidos, ") + near.length + " por vencer"} tone={late.length ? "bad" : near.length ? "warn" : undefined} active={kind === "vencimiento"} onClick={() => toggle("vencimiento:")} />
+                <Kpi label="Sin movimiento" value={stale.length} note={"más de " + state.settings.staleDays + " días"} tone={stale.length ? "warn" : undefined} active={kind === "quietos"} onClick={() => toggle("quietos:")} />
+                <Kpi label="Creados" value={m.created} note={compare(m.created, m.createdBefore)} />
+                <Kpi label="Resueltos" value={m.solved} note={compare(m.solved, m.solvedBefore)} />
+                <Kpi label="Primera respuesta" value={duration(m.firstReply)} note={before(m.firstReplyBefore)} />
+                <Kpi label="Tiempo de solución" value={duration(m.resolution)} note={before(m.resolutionBefore)} />
+              </div>
+              <div className="columns wide-left">
+                <Trend series={m.series} created={m.created} solved={m.solved} />
+                <Bars title="Activos por estado" rows={byStatus.map(([label, count]) => ({ label, count }))} selected={kind === "estado" ? value : null} onPick={(l) => toggle("estado:" + l)} />
+              </div>
+              <div className="thirds">
+                <Bars title="Activos por antigüedad" rows={AGES.map(([label]) => ({ label, count: ages.get(label) ?? 0 }))} selected={kind === "antiguedad" ? value : null} onPick={(l) => toggle("antiguedad:" + l)} />
+                <Bars title="Activos por prioridad" rows={[...["urgent", "high", "normal", "low"].map((p) => PRIORITY_LABEL[p as Priority]), ...(priorities.has(NO_PRIORITY) ? [NO_PRIORITY] : [])].map((label) => ({ label, count: priorities.get(label) ?? 0 }))} selected={kind === "prioridad" ? value : null} onPick={(l) => toggle("prioridad:" + l)} />
+                <Bars title="Quién más solicita" note={"Creados en los últimos " + n + " días"} rows={[...leaders, ...(rest ? [[OTHERS, rest] as const] : [])].map(([label, count]) => ({ label, count }))} selected={kind === "solicitante" ? value : null} onPick={(l) => toggle("solicitante:" + l)} />
+              </div>
+            </>
+          )}
           <section className="stack" aria-live="polite">
             <div className="card-head">
               <h2>
@@ -212,18 +270,18 @@ function ZendeskBoard({ state, tabs }: { state: AppState; tabs: ReactNode }) {
               </h2>
               {pick && (
                 <Button kind="ghost" icon={<X />} onClick={() => setPick(null)}>
-                  Ver todos los activos
+                  {day ? "Ver todos los de ese día" : "Ver todos los activos"}
                 </Button>
               )}
             </div>
-            {detail.length ? <Table list={detail.slice(0, limit)} /> : <p className="meta">No hay tickets aquí.</p>}
+            {detail.length ? <Table list={detail.slice(0, limit)} day={day} /> : <p className="meta">No hay tickets aquí.</p>}
             {detail.length > limit && (
               <div className="row">
                 <Button onClick={() => setLimit(limit + PAGE)}>Ver {Math.min(PAGE, detail.length - limit)} más</Button>
               </div>
             )}
           </section>
-          <p className="meta">Los tiempos son medianas en horas corridas. El tablero cuenta los tickets que sigues hoy: los que se reasignaron a otra persona no aparecen.</p>
+          <p className="meta">Los días en gestión son hábiles, sin sábados, domingos ni festivos, desde la última vez que el ticket llegó a tu grupo. Los demás tiempos son medianas en horas corridas. {day && "Al elegir un día, los días en gestión son los que cada ticket llevaba ese día. "}El tablero cuenta los tickets que sigues hoy: los que se reasignaron a otra persona no aparecen.</p>
         </>
       )}
     </>

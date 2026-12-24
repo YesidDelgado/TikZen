@@ -13,7 +13,7 @@ const MAX_COMMENT_CHECKS = 20;
 /** Lo que puede tardar la búsqueda de Zendesk en mostrar un cambio. */
 const INDEX_LAG_MS = 15 * 60_000;
 
-export function createSync(deps: { db: Db; bus: Bus; notices: Notices; connection: Connection }) {
+export function createSync(deps: { db: Db; bus: Bus; notices: Notices; connection: Connection; onPulled(): void }) {
   const { db, bus, notices, connection } = deps;
   let running: Promise<void> | null = null;
   let timer: NodeJS.Timeout | null = null;
@@ -147,6 +147,7 @@ export function createSync(deps: { db: Db; bus: Bus; notices: Notices; connectio
         db.setSetting("sync.ultima", lastOkAt);
         error = null;
         connection.noteOk();
+        deps.onPulled();
       })
       .catch((e: unknown) => {
         error = errorText(e);

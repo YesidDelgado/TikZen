@@ -4,6 +4,9 @@ Las versiones siguen el formato *mayor.menor.arreglo*.
 
 ## Sin publicar
 
+- **Días en gestión:** cada ticket, en el Tablero, en Tickets y en la Bitácora, dice cuántos días hábiles lleva en tu grupo, sin sábados, domingos ni festivos de Colombia. Si sale del grupo y vuelve, o se reabre, empieza de cero. En la Bitácora, cada registro dice cuántos llevaba ese día.
+- **Imágenes del ticket:** se reconocen aunque Zendesk las entregue como archivo genérico o con la dirección de otra marca, y se abren en grande. Si una no carga, dice por qué.
+- **Tablero por día:** en Zendesk puedes elegir un día y ver qué tickets estaban en gestión, cuáles llegaron y cuáles se resolvieron.
 - **Repositorio más ordenado:** el servidor MCP pasó a `server/mcp/` y los datos ficticios a `scripts/demo/`. Hay configuración de MCP para VS Code, revisión de claves antes de cada commit, pruebas automáticas en GitHub y un aviso claro si falta actualizar Node.js.
 - **Mensajes de chat:** los tickets que llegan por mensajería ya muestran la conversación pública, no solo la nota interna. Zendesk los guarda aparte de los comentarios. La IA también los lee al resumir o proponer. El ticket se abre siempre en "Ver todo".
 - **Nombre y logo nuevos:** DOCUM ahora se llama **TikZen**, con logo para modo claro y oscuro. Tus datos, conexiones y preferencias siguen igual.

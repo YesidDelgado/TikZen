@@ -20,12 +20,15 @@ import { createFeed } from "./feed.ts";
 import { createFollowing } from "./following.ts";
 import { createImporter, MAX_FILE } from "./import.ts";
 import { createLogbook, LOG_LIMITS } from "./logbook.ts";
+import { createManaged } from "./managed.ts";
 import { createNotices } from "./notices.ts";
 import { createProposals } from "./proposals.ts";
 import { createSync } from "./sync.ts";
 import { createSealer, masterKeyFromKeyring } from "./vault.ts";
 import { ALL_COMMENT_PAGES } from "./zendesk/client.ts";
 
+/** Tickets de la bitácora, desde el más reciente, a los que se les cuentan los días en gestión. */
+const MAX_LOG_TICKETS = 1000;
 const COOKIE = "docum_llave";
 const DIST = path.join(import.meta.dirname, "..", "dist");
 
@@ -81,7 +84,8 @@ export async function createApp(config: Config, options: AppOptions = {}) {
   const bus = createBus();
   const notices = createNotices(db, bus);
   const connection = createConnection({ config, db, secrets, bus, notices, onConnected: () => void sync.run(), loginArgs: options.loginArgs });
-  const sync = createSync({ db, bus, notices, connection });
+  const sync = createSync({ db, bus, notices, connection, onPulled: () => managed.fill(db.tickets(), { any: true }) });
+  const managed = createManaged({ db, bus, connection });
   const logbook = createLogbook(db);
   const proposals = createProposals({ db, bus, notices, connection, logbook });
   const drive = createDrive({ config, db, secrets, bus, notices, logbook, openUrl: options.openUrl });
@@ -238,6 +242,8 @@ export async function createApp(config: Config, options: AppOptions = {}) {
 
   // ---------- tickets ----------
   app.get("/api/tickets", async () => db.tickets());
+  // Cuándo entró y salió cada ticket del grupo. Lo que falte se lee aparte, sin demorar las listas.
+  app.get("/api/gestion", async () => managed.list());
   // A quién se le puede pasar un ticket.
   app.get("/api/zendesk/grupos", async () => {
     connection.user();
@@ -258,6 +264,7 @@ export async function createApp(config: Config, options: AppOptions = {}) {
       const local = db.ticket(t.id);
       return local && local.updatedAt > t.updatedAt ? local : t;
     });
+    managed.fill(list, { first: true });
     return { ...r, list: list.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) };
   });
   // “Seguir” es una marca de este equipo: no escribe en Zendesk.
@@ -272,16 +279,20 @@ export async function createApp(config: Config, options: AppOptions = {}) {
       const local = db.ticket(t.id);
       return local && local.updatedAt >= t.updatedAt ? local : t;
     });
+    managed.fill(list, { first: true });
     return { list: list.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), truncated: false, noGroups: false, missing: ids.filter((id) => !byId.has(id)) };
   });
   app.put<{ Params: { id: string } }>("/api/tickets/:id/seguir", async (req) => following.set(parse(zId, req.params.id), parse(z.object({ seguir: z.boolean() }), req.body).seguir));
   app.get("/api/tickets/buscar", async (req) => {
     const { q } = parse(z.object({ q: z.string().trim().min(2).max(200) }), req.query);
-    return zendesk(() => connection.client.search(connection.user(), q));
+    const list = await zendesk(() => connection.client.search(connection.user(), q));
+    managed.fill(list, { first: true });
+    return list;
   });
   app.get<{ Params: { id: string } }>("/api/tickets/:id", async (req) => {
     const id = parse(zId, req.params.id);
     const d = await zendesk(() => connection.client.detail(connection.user(), id, ALL_COMMENT_PAGES));
+    managed.fill([d.ticket], { first: true });
     return d;
   });
   // Aparte del ticket: si el historial o una imagen fallan, la conversación se ve igual y la conexión no se da por caída.
@@ -333,6 +344,14 @@ export async function createApp(config: Config, options: AppOptions = {}) {
   // ---------- bitácora ----------
   const logChanged = () => bus.emit({ type: "cambio", what: "bitacora" });
   app.get("/api/bitacora", async () => logbook.list());
+  // Pide leer el historial de los tickets de la bitácora; lo leído sale en /api/gestion. No cambia los registros. Falso: sin cuenta de agente.
+  app.get("/api/bitacora/gestion", async (): Promise<boolean> => {
+    const user = connection.status().user && connection.user();
+    if (!user || user.role === "end-user") return false;
+    const ids = [...new Set(logbook.list().map((e) => e.ticketId))].slice(0, MAX_LOG_TICKETS);
+    if (ids.length) managed.fill(await extra(() => connection.client.ticketsById(user, ids)), { any: true, first: true });
+    return true;
+  });
   app.post("/api/bitacora", async (req) => {
     const e = logbook.add(parse(zLog, req.body));
     db.audit("yo", "Registró en la bitácora", e.requerimiento, e.ticketId);
@@ -518,6 +537,7 @@ export async function createApp(config: Config, options: AppOptions = {}) {
     db,
     connection,
     sync,
+    managed,
     proposals,
     notices,
     assistant,
@@ -530,7 +550,7 @@ export async function createApp(config: Config, options: AppOptions = {}) {
     async close() {
       drive.close();
       await importer.close();
-      await Promise.all([sync.stop(), assistant.close(), connection.close()]);
+      await Promise.all([sync.stop(), managed.stop(), assistant.close(), connection.close()]);
       for (const r of live) r.raw.end();
       await app.close();
       db.close();

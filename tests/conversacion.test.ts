@@ -8,6 +8,7 @@ import { createZendesk } from "../server/zendesk/client.ts";
 import { cleanup, world } from "./helpers.ts";
 
 afterEach(cleanup);
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
 
 test("trae las imágenes pegadas y los adjuntos, y muestra solo las imágenes", async () => {
   const w = await world();
@@ -43,11 +44,60 @@ test("la sesión de Zendesk nunca sale hacia otro sitio al traer una imagen", as
     seen.push([new URL(u).hostname, new Headers(init.headers).get("cookie")]);
     if (u.includes("/api/v2/")) return Response.json({ attachment: { id: 5, size: 9, content_type: "image/png", content_url: "https://empresa.zendesk.com/attachments/token/a/?name=a.png" } });
     if (u.includes("empresa.zendesk.com")) return new Response(null, { status: 302, headers: { location: "https://p1.zdusercontent.com/a.png" } });
-    return new Response("PNG", { headers: { "content-type": "image/png" } });
+    return new Response(PNG, { headers: { "content-type": "image/png" } });
   });
   const z = createZendesk({ session: () => ({ kind: "cookies", baseUrl: "https://empresa.zendesk.com", cookies: [{ name: "_zendesk_session", value: "secreta" }], method: "ventana", savedAt: "x" }), saveSession: () => undefined });
   assert.equal((await z.image(5)).type, "image/png");
   assert.deepEqual(seen.map(([host, cookie]) => [host, Boolean(cookie)]), [["empresa.zendesk.com", true], ["empresa.zendesk.com", true], ["p1.zdusercontent.com", false]]);
+});
+
+test("una imagen se reconoce por su contenido y, si no se puede traer, se dice por qué", async () => {
+  const w = await world();
+  w.zendesk.add({ id: 98001, subject: "Imágenes", updated_at: new Date().toISOString() }, [[11, "Van varias", 1, true, ["generica-image.png", "ajena-image.png", "generica-datos.bin", "generica-falsa.jpg"]]]);
+  const files = ((await w.api("GET", "/api/tickets/98001")).body as TicketDetail).comments[0].attachments;
+  assert.deepEqual(files.map((f) => f.image), [true, true, false, true]);
+  const get = async (i: number) => {
+    const r = await w.docum.app.inject({ method: "GET", url: "/api/adjuntos/" + files[i].id + "?intento=1", headers: { host: "127.0.0.1:4860", cookie: "docum_llave=" + w.docum.key } });
+    return [r.statusCode, r.headers["content-type"], r.statusCode === 200 ? "" : r.json().error];
+  };
+  assert.deepEqual(await get(0), [200, "image/png", ""], "llega como archivo genérico y se muestra");
+  const foreign = await get(1);
+  assert.equal(foreign[0], 502);
+  assert.match(String(foreign[2]), /archivos\.ejemplo\.com, una dirección que TikZen no reconoce/);
+  const fake = await get(3);
+  assert.equal(fake[0], 502, "el nombre no basta: el contenido no es una imagen");
+  assert.match(String(fake[2]), /no es una imagen/);
+  assert.equal(w.docum.connection.status().state, "conectado");
+  assert.equal(w.zendesk.state.writes.length, 0);
+});
+
+test("un adjunto con la dirección de otra marca se pide donde está la sesión, y la sesión no sale de ahí", async (t) => {
+  const seen: [string, boolean][] = [];
+  let content = "https://soporte.empresa.com/attachments/token/abc/?name=a.png";
+  let locked = false;
+  let answer: () => Response = () => new Response(PNG);
+  t.mock.method(globalThis, "fetch", async (url: string | URL, init: RequestInit) => {
+    const u = new URL(String(url));
+    seen.push([u.hostname + u.pathname, new Headers(init.headers).has("cookie")]);
+    if (u.pathname.startsWith("/api/v2/attachments")) return locked ? Response.json({ error: "Forbidden" }, { status: 403 }) : Response.json({ attachment: { id: 5, file_name: "a.png", size: 9, content_type: "image/JPG", content_url: content } });
+    return u.hostname === "empresa.zendesk.com" || u.hostname === "otra.zendesk.com" ? answer() : new Response("x");
+  });
+  const z = createZendesk({ session: () => ({ kind: "cookies", baseUrl: "https://empresa.zendesk.com", cookies: [{ name: "_zendesk_session", value: "secreta" }], method: "ventana", savedAt: "x" }), saveSession: () => undefined });
+  assert.equal((await z.image(5)).type, "image/png");
+  assert.deepEqual(seen.at(-1), ["empresa.zendesk.com/attachments/token/abc/", true]);
+
+  // Si Zendesk pide iniciar sesión o falla, se dice; al otro sitio nunca se le envía la sesión.
+  content = "https://otra.zendesk.com/attachments/token/abc/?name=a.png";
+  answer = () => new Response(null, { status: 302, headers: { location: "/access/unauthenticated" } });
+  await assert.rejects(z.image(5), /pidió iniciar sesión en otra\.zendesk\.com/);
+  answer = () => new Response("no", { status: 404 });
+  await assert.rejects(z.image(5), /otra\.zendesk\.com respondió con un error \(404\)/);
+  answer = () => new Response("<html>", { headers: { "content-type": "image/png" } });
+  await assert.rejects(z.image(5), /no es una imagen/);
+  assert.ok(seen.every(([where, cookie]) => cookie === where.startsWith("empresa.zendesk.com/")));
+  assert.ok(!seen.some(([where]) => where.startsWith("soporte.empresa.com")));
+  locked = true;
+  await assert.rejects(z.image(5), /no encontró la imagen o no te permite verla/);
 });
 
 test("los eventos dicen quién cambió el estado, el grupo y el responsable, sin ruido", async () => {

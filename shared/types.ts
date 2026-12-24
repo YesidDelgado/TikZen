@@ -67,6 +67,11 @@ export type Ticket = {
   url: string;
 };
 
+/** Un período seguido en un grupo de la persona, sin resolver. `to` nulo: sigue ahí. */
+export type Stay = { groupId: number; from: string; to: string | null };
+/** Períodos de cada ticket, del más antiguo al último. Nulo: Zendesk no dejó leer su historial. */
+export type Managed = Record<number, Stay[] | null>;
+
 export type TicketComment = {
   id: number;
   author: string;

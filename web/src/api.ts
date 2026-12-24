@@ -33,6 +33,13 @@ export async function api<T = unknown>(method: "GET" | "POST" | "PUT" | "DELETE"
   return (await (await send(method, url, payload)).json()) as T;
 }
 
+/** Por qué no cargó una imagen: el navegador no lo dice, el servidor sí. */
+export const imageProblem = (url: string): Promise<string> =>
+  send("GET", url).then(
+    () => "Llegó, pero el navegador no pudo mostrarla.",
+    (e: Error) => e.message,
+  );
+
 /** Turno del asistente: entrega cada evento apenas llega. */
 export async function chatStream(url: string, body: unknown, onEvent: (e: ChatEvent) => void): Promise<void> {
   const reader = (await send("POST", url, body)).body!.pipeThrough(new TextDecoderStream()).getReader();
@@ -48,7 +55,7 @@ export async function chatStream(url: string, body: unknown, onEvent: (e: ChatEv
 }
 
 // ---------- recursos compartidos que se actualizan solos ----------
-export type Topic = "tickets" | "propuestas" | "avisos" | "estado" | "bitacora" | "chat";
+export type Topic = "tickets" | "propuestas" | "avisos" | "estado" | "bitacora" | "chat" | "gestion";
 type Snapshot = { data: unknown; error: string | null; loading: boolean };
 type Resource = { snap: Snapshot; topics: Topic[]; subs: Set<() => void>; seq: number };
 const resources = new Map<string, Resource>();

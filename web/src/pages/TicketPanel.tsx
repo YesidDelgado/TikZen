@@ -1,36 +1,81 @@
 import { Bookmark, BookmarkCheck, BookPlus, Check, ChevronUp, ExternalLink, Eye, Lock, MessageCircle, Paperclip, ScrollText, Sparkles, Tags } from "lucide-react";
 import { useId, useRef, useState } from "react";
-import { STATUS_LABEL, statusesFor, type AppState, type AssignAgent, type AssignGroup, type LogInput, type Proposal, type TicketChanges, type TicketDetail, type TicketEvent, type TicketFile, type TicketStatus } from "../../../shared/types.ts";
-import { api, useApi } from "../api.ts";
+import { STATUS_LABEL, statusesFor, type AppState, type AssignAgent, type AssignGroup, type LogInput, type Managed, type Proposal, type TicketChanges, type TicketDetail, type TicketEvent, type TicketFile, type TicketStatus } from "../../../shared/types.ts";
+import { api, imageProblem, useApi } from "../api.ts";
 import { ago, full, size, today } from "../format.ts";
 import { askAssistant, go } from "../nav.ts";
 import { LiveProposal, ProposalCard } from "../Proposal.tsx";
 import { ActionButton, Banner, Button, Dialog, errText, Field, Loading, PriorityTag, Segmented, StatusPill, useToast } from "../ui.tsx";
 import { LogForm } from "./LogForm.tsx";
-import { Deadline } from "./Tickets.tsx";
+import { Deadline, ManagedDays } from "./Tickets.tsx";
 
 type Shown = "todo" | "publicas" | "internas";
 const ROLE = { yo: "Tú", agente: "Agente", solicitante: "Solicitante", bot: "Respuesta automática" };
 
-/** Las imágenes se ven aquí mismo; los demás archivos se abren en Zendesk. */
+/** Las imágenes se ven aquí mismo y se abren en grande; los demás archivos se abren en Zendesk. */
 function File({ file: f }: { file: TicketFile }) {
-  const [failed, setFailed] = useState(false);
-  const picture = f.image && !failed;
-  const body = picture ? (
-    <img src={"/api/adjuntos/" + f.id} alt={f.name} loading="lazy" onError={() => setFailed(true)} />
-  ) : (
+  const [problem, setProblem] = useState<string | null>(null);
+  const [tries, setTries] = useState(0);
+  const [large, setLarge] = useState(false);
+  const src = "/api/adjuntos/" + f.id + (tries ? "?intento=" + tries : "");
+  if (f.image && problem === null)
+    return (
+      <li className="picture">
+        <button type="button" title={"Ver " + f.name + " en grande"} onClick={() => setLarge(true)}>
+          <img
+            src={src}
+            alt={f.name}
+            loading="lazy"
+            onError={() => {
+              setProblem("");
+              void imageProblem(src).then(setProblem);
+            }}
+          />
+        </button>
+        {large && (
+          <Dialog title={f.name} onClose={() => setLarge(false)} full>
+            <div className="dialog-body">
+              <img className="picture-full" src={src} alt={f.name} />
+            </div>
+            {f.url && (
+              <footer className="dialog-foot">
+                <a className="btn btn-plain" href={f.url} target="_blank" rel="noreferrer">
+                  <ExternalLink /> <span>Abrir en Zendesk</span>
+                </a>
+              </footer>
+            )}
+          </Dialog>
+        )}
+      </li>
+    );
+  const body = (
     <>
       <Paperclip /> {f.name} <span className="meta">{size(f.size)}</span>
     </>
   );
   return (
-    <li className={picture ? "picture" : undefined}>
+    <li className={f.image ? "picture failed" : undefined}>
       {f.url ? (
         <a href={f.url} target="_blank" rel="noreferrer" title={"Abrir " + f.name}>
           {body}
         </a>
       ) : (
-        body
+        <span>{body}</span>
+      )}
+      {f.image && (
+        <span className="meta">
+          No se pudo mostrar aquí. {problem}{" "}
+          <button
+            type="button"
+            className="link"
+            onClick={() => {
+              setProblem(null);
+              setTries(tries + 1);
+            }}
+          >
+            Reintentar
+          </button>
+        </span>
       )}
     </li>
   );
@@ -80,6 +125,7 @@ export function TicketPanel({ id, state, onClose }: { id: number; state: AppStat
   const agent = state.zendesk.user?.role !== "end-user";
   const events = useApi<TicketEvent[]>(agent ? "/api/tickets/" + id + "/eventos" : null, "tickets");
   const following = useApi<number[]>("/api/tickets/siguiendo", "tickets");
+  const managed = useApi<Managed>("/api/gestion", "gestion").data;
   const followed = following.data?.includes(id) ?? false;
   const [review, setReview] = useState<number | null>(null);
   const [shown, setShown] = useState<Shown>("todo");
@@ -129,6 +175,7 @@ export function TicketPanel({ id, state, onClose }: { id: number; state: AppStat
               <StatusPill ticket={t} />
               <PriorityTag priority={t.priority} />
               <Deadline ticket={t} />
+              <ManagedDays ticket={t} all={managed} label />
               <span>
                 <span className="meta">Solicitante</span> {t.requester}
               </span>
