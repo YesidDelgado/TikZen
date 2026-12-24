@@ -9,12 +9,14 @@ Todo queda en la carpeta `.docum` de tu usuario, fuera de este repositorio.
 | Sesión de Zendesk, permiso de Drive y claves de IA | Cifrados (AES-256-GCM) |
 | Conversaciones con la IA | Cifradas |
 | Copia local de tickets y bitácora | Sin cifrar |
+| Copias de la bitácora | Sin cifrar, en la subcarpeta `respaldos` |
 | Tickets que sigues | Solo sus números, sin cifrar |
+| Recordatorios | Número del ticket, hora y tu nota, sin cifrar |
 | Imágenes de los comentarios | No se guardan: se traen de Zendesk al abrir el ticket |
 | Perfiles de las ventanas de Zendesk y Google | En carpetas aparte. Se borran al desconectar |
 | Clave maestra | En el llavero del sistema, no en la carpeta |
 
-Al desconectar Zendesk se borran la sesión, el perfil del navegador y los tickets guardados, también los devueltos. La bitácora y la lista de los que sigues se conservan.
+Al desconectar Zendesk se borran la sesión, el perfil del navegador y los tickets guardados, también los devueltos. La bitácora, sus copias, los recordatorios y la lista de los que sigues se conservan.
 
 ## Qué sale de tu equipo
 

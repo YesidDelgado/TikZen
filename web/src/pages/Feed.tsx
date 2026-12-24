@@ -1,14 +1,15 @@
 /** Alimentar la base: buscar lo que hice en Zendesk, revisarlo, guardarlo y llevarlo a mi hoja. Cada paso lo inicia la persona. */
 import { AppWindow, ClipboardCopy, ExternalLink, FileSpreadsheet, RefreshCw, Search, Sparkles } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { logTone } from "../../../shared/logstats.ts";
 import type { AppState, FeedDraft, FeedResult, LinkedSheet, LogEntry, LogInput, SheetGap, SheetRows } from "../../../shared/types.ts";
 import { api, useApi } from "../api.ts";
 import { logDate, today } from "../format.ts";
 import { ActionButton, Banner, Button, Dialog, errText, Field, Loading } from "../ui.tsx";
 import { cancelSheet, SheetWait } from "./Import.tsx";
 
-type Row = FeedDraft & { on: boolean };
-const records = (n: number) => n + (n === 1 ? " registro" : " registros");
+export type Row = FeedDraft & { on: boolean };
+export const records = (n: number) => n + (n === 1 ? " registro" : " registros");
 const dayBefore = (n: number) => new Date(Date.now() - n * 86_400_000).toLocaleDateString("sv-SE");
 
 export function FeedDialog({ state, entries, onClose }: { state: AppState; entries: LogEntry[]; onClose(): void }) {
@@ -338,7 +339,8 @@ export function FeedDialog({ state, entries, onClose }: { state: AppState; entri
   );
 }
 
-function DraftCard({ row: { entry: e, ...r }, states, ai, onToggle, onChange }: { row: Row; states: string[]; ai: boolean; onToggle(on: boolean): void; onChange(p: Partial<LogInput>): void }) {
+/** Un borrador para revisar. Sin marcar solo se ve su encabezado. */
+export function DraftCard({ row: { entry: e, ...r }, states, ai, onToggle, onChange }: { row: Row; states: string[]; ai: boolean; onToggle(on: boolean): void; onChange(p: Partial<LogInput>): void }) {
   const line = (key: "sprint" | "area" | "responsable", label: string) => (
     <Field label={label}>
       <input value={e[key]} onChange={(x) => onChange({ [key]: x.target.value })} />
@@ -377,7 +379,7 @@ function DraftCard({ row: { entry: e, ...r }, states, ai, onToggle, onChange }: 
         <>
           {r.replaces && (
             <p className="meta">
-              Ya está en tu bitácora como “{r.replaces.estado}”, pero ese día {/^devuel/i.test(e.estado) ? "se devolvió" : "se resolvió"}. Se actualiza ese registro, no se crea otro.
+              Ya está en tu bitácora como “{r.replaces.estado}”{{ devuelto: ", pero ese día se devolvió", resuelto: ", pero ese día se resolvió" }[logTone(e.estado) as string]}. Se actualiza ese registro, no se crea otro.
             </p>
           )}
           <Field label="Requerimiento" hint={r.known ? "El mismo que ya usaste para este ticket." : undefined}>

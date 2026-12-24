@@ -198,9 +198,11 @@ export async function startFakeZendesk(options: { now?: number; empty?: boolean;
     add({ id: 90111, subject: "Solicitud de usuario para nueva funcionaria", status: "new", assignee_id: null as unknown as number, requester_id: 13, created_at: ago(5), updated_at: ago(5), tags: ["accesos"] }, [[13, "Necesitamos un usuario nuevo de consulta.", 5]]);
     add({ id: 90109, subject: "Consulta por radicado sin respuesta", status: "open", priority: "high", assignee_id: 2, requester_id: 12, created_at: ago(30), updated_at: ago(6), tags: ["radicados"] }, [[12, "¿En qué va el radicado de la semana pasada?", 30], [2, "Lo estoy revisando.", 6]]);
     add({ id: 90104, subject: "El tablero muestra cifras del mes anterior", status: "pending", assignee_id: 2, requester_id: 11, created_at: ago(70), updated_at: ago(28), tags: ["reportes"] }, [[11, "Las cifras siguen en noviembre.", 70], [2, "¿Nos compartes una captura?", 28]]);
-    // Se devolvió a otro grupo y volvió: sus días en gestión empiezan de nuevo.
+    // Se devolvió a otro grupo y volvió, dos veces: sus días en gestión empiezan de nuevo.
     add({ id: 90112, subject: "Oficio devuelto por falta de anexos", requester_id: 12, created_at: ago(24 * 20), updated_at: ago(24 * 2), tags: ["radicados"], changes: [
       { id: 6011, author_id: 1, created_at: ago(24 * 15), events: [{ type: "Change", field_name: "group_id", previous_value: "21", value: "22" }] },
+      { id: 6013, author_id: 2, created_at: ago(24 * 12), events: [{ type: "Change", field_name: "group_id", previous_value: "22", value: "21" }] },
+      { id: 6014, author_id: 1, created_at: ago(24 * 10), events: [{ type: "Change", field_name: "group_id", previous_value: "21", value: "22" }] },
       { id: 6012, author_id: 2, created_at: ago(24 * 2), events: [{ type: "Change", field_name: "group_id", previous_value: "22", value: "21" }] },
     ] }, [[12, "El oficio llegó sin anexos. Lo devolvemos para completarlo.", 24 * 20]]);
     // Se resolvió y Zendesk lo cerró solo días después: cuenta hasta que se resolvió.

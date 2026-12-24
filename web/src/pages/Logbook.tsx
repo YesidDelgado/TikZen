@@ -1,4 +1,4 @@
-import { ChartColumn, CloudUpload, DatabaseZap, Download, ExternalLink, FileUp, Plus } from "lucide-react";
+import { CalendarCheck, ChartColumn, CloudUpload, DatabaseZap, Download, ExternalLink, FileText, FileUp, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { byRecent, filterLog } from "../../../shared/logstats.ts";
 import type { AppState, DriveFile, LogEntry, LogInput } from "../../../shared/types.ts";
@@ -6,10 +6,12 @@ import { api, useApi } from "../api.ts";
 import { today } from "../format.ts";
 import { ActionButton, Banner, Button, Dialog, Empty, Loading } from "../ui.tsx";
 import { openLogBoard } from "./Board.tsx";
+import { DayCloseDialog } from "./DayClose.tsx";
 import { FeedDialog } from "./Feed.tsx";
 import { ImportDialog } from "./Import.tsx";
 import { LogForm } from "./LogForm.tsx";
 import { LogFilterBar, LogResult, LogTable, useLogFilter } from "./LogTable.tsx";
+import { ReportDialog } from "./Report.tsx";
 
 export function Logbook({ state }: { state: AppState }) {
   const { data, error } = useApi<LogEntry[]>("/api/bitacora", "bitacora");
@@ -18,6 +20,8 @@ export function Logbook({ state }: { state: AppState }) {
   const [toDrive, setToDrive] = useState<"preguntar" | DriveFile | null>(null);
   const [importing, setImporting] = useState(false);
   const [feeding, setFeeding] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const all = data ?? [];
   const list = useMemo(() => filterLog(data ?? [], filter).sort(byRecent), [data, filter]);
   const { sprint } = filter;
@@ -96,14 +100,26 @@ export function Logbook({ state }: { state: AppState }) {
           <LogFilterBar all={all} value={filter} onChange={setFilter} />
           <div className="card-head">
             <LogResult list={list} all={all} value={filter} onChange={setFilter} />
-            <Button kind="ghost" icon={<ChartColumn />} onClick={openLogBoard}>
-              Ver en el tablero
-            </Button>
+            <div className="row wrap end">
+              {state.zendesk.state === "conectado" && state.zendesk.user?.role !== "end-user" && (
+                <Button kind="ghost" icon={<CalendarCheck />} onClick={() => setClosing(true)}>
+                  Cerrar el día
+                </Button>
+              )}
+              <Button kind="ghost" icon={<FileText />} onClick={() => setReporting(true)}>
+                Informe
+              </Button>
+              <Button kind="ghost" icon={<ChartColumn />} onClick={openLogBoard}>
+                Ver en el tablero
+              </Button>
+            </div>
           </div>
           <LogTable key={JSON.stringify(filter)} list={list} all={all} />
         </>
       )}
       {feeding && data && <FeedDialog state={state} entries={data} onClose={() => setFeeding(false)} />}
+      {closing && <DayCloseDialog state={state} onClose={() => setClosing(false)} />}
+      {reporting && data && <ReportDialog all={data} sprint={sprint || state.settings.sprint} onClose={() => setReporting(false)} />}
       {importing && <ImportDialog onClose={() => setImporting(false)} />}
       {adding && <LogForm value={blank} onClose={() => setAdding(false)} />}
     </>

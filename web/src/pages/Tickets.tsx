@@ -1,8 +1,8 @@
-import { Bookmark, Columns3, ExternalLink, Eye, Rows3, Search, User, Users } from "lucide-react";
+import { Bookmark, Columns3, ExternalLink, Eye, Rows3, Search, Undo2, User, Users } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { isOpen, solvedOn } from "../../../shared/metrics.ts";
 import { PRIORITY_LABEL, STATUS_ORDER, type AppState, type Managed, type Priority, type Ticket, type TicketScope } from "../../../shared/types.ts";
-import { daysOn, managedDays, returnedOn } from "../../../shared/workdays.ts";
+import { BOUNCES, comebacks, daysOn, managedDays, returnedOn } from "../../../shared/workdays.ts";
 import { api, useApi } from "../api.ts";
 import { ago, full } from "../format.ts";
 import { go } from "../nav.ts";
@@ -25,8 +25,8 @@ export function Deadline({ ticket: t }: { ticket: Ticket }) {
   );
 }
 
-export const DaysCount = ({ days, title, label = false }: { days: number; title: string; label?: boolean }) => (
-  <span className="managed" title={title}>
+export const DaysCount = ({ days, title, label = false, long = false }: { days: number; title: string; label?: boolean; /** Llegó a los días desde los que se avisa. */ long?: boolean }) => (
+  <span className={"managed" + (long ? " long" : "")} title={title}>
     {days} {days === 1 ? "día" : "días"}
     {label && " en gestión"}
   </span>
@@ -34,8 +34,19 @@ export const DaysCount = ({ days, title, label = false }: { days: number; title:
 
 /** Días hábiles desde que el ticket llegó al grupo. No muestra nada si no está en un grupo de la persona. */
 export function ManagedDays({ ticket: t, all, label }: { ticket: Ticket; all: Managed | undefined; label?: boolean }) {
+  const limit = useApi<AppState>("/api/estado", "estado", "avisos", "propuestas").data?.settings.managedDays;
   const days = managedDays(t, all);
-  return days === null ? null : <DaysCount days={days} title={"Días hábiles en " + (t.group ?? "tu grupo") + ". Llegó el " + full(all![t.id]!.at(-1)!.from)} label={label} />;
+  return days === null ? null : <DaysCount days={days} long={Boolean(limit) && days >= limit! && isOpen(t)} title={"Días hábiles en " + (t.group ?? "tu grupo") + ". Llegó el " + full(all![t.id]!.at(-1)!.from)} label={label} />;
+}
+
+/** Marca pequeña de los que han vuelto varias veces. */
+function Bounces({ stays }: { stays: Managed[number] | undefined }) {
+  const n = comebacks(stays);
+  return n < BOUNCES ? null : (
+    <span className="bounces" title={"Ha vuelto " + n + " veces a tu grupo"}>
+      <Undo2 aria-label="Volvió" /> {n}
+    </span>
+  );
 }
 
 /** Quién tiene el ticket. */
@@ -55,7 +66,10 @@ function Card({ t, who, managed }: { t: Ticket; who: boolean; managed: Managed |
         {t.requester} · {ago(t.updatedAt)}
       </span>
       {who && <span className={"holder" + (t.assigneeId === null ? " none" : "")}>{holder(t)}</span>}
-      <ManagedDays ticket={t} all={managed} label />
+      <span className="row days-line">
+        <ManagedDays ticket={t} all={managed} label />
+        <Bounces stays={managed?.[t.id]} />
+      </span>
       <Deadline ticket={t} />
     </button>
   );
@@ -106,7 +120,9 @@ export function Table({ list, who = false, day = "" }: { list: Ticket[]; who?: b
                 )}
               </td>
               <td>{t.priority ? PRIORITY_LABEL[t.priority] : "—"}</td>
-              <td className="num">{daysCell(t)}</td>
+              <td className="num">
+                {daysCell(t)} <Bounces stays={managed?.[t.id]} />
+              </td>
               <td>
                 <Deadline ticket={t} />
               </td>

@@ -55,7 +55,7 @@ export async function chatStream(url: string, body: unknown, onEvent: (e: ChatEv
 }
 
 // ---------- recursos compartidos que se actualizan solos ----------
-export type Topic = "tickets" | "propuestas" | "avisos" | "estado" | "bitacora" | "chat" | "gestion";
+export type Topic = "tickets" | "propuestas" | "avisos" | "estado" | "bitacora" | "chat" | "gestion" | "recordatorios";
 type Snapshot = { data: unknown; error: string | null; loading: boolean };
 type Resource = { snap: Snapshot; topics: Topic[]; subs: Set<() => void>; seq: number };
 const resources = new Map<string, Resource>();

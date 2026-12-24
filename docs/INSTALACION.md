@@ -101,7 +101,8 @@ TIKZEN_PORT=5000 npm start
 
 ## Respaldar o cambiar de equipo
 
-- **Respaldo en el mismo equipo:** cierra TikZen y copia la carpeta `.docum` de tu usuario.
+- **Copias de la bitácora:** TikZen las hace solo cada día. Están en `.docum/respaldos` y se restauran en **Ajustes**. No protegen si se daña el disco.
+- **Respaldo en el mismo equipo:** cierra TikZen y copia la carpeta `.docum` de tu usuario, mejor a otro disco.
 - **Otro equipo:** instala TikZen allí, vuelve a conectar tus cuentas y pasa tu bitácora con **Exportar CSV** e **Importar**. Copiar `.docum` no basta, porque la clave que la descifra está en el llavero del equipo original.
 
 ## Desinstalar

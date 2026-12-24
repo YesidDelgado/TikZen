@@ -6,7 +6,9 @@ Aplicación local: servidor Fastify en TypeScript (Node lo ejecuta sin compilar)
 - `server/app.ts`: rutas y seguridad local. `server/proposals.ts`: única puerta de escritura hacia Zendesk.
 - `server/zendesk/`: sesión, ventana de inicio y cliente. `server/ai/`: proveedores, herramientas y conversación.
 - `server/import.ts`: importa la bitácora (Excel, CSV u hoja por enlace), siempre con revisión previa. `server/google/sheet-window.ts`: hoja privada con la ventana del navegador. `shared/logstats.ts`: filtros y totales de la bitácora.
-- `server/feed.ts`: “Alimentar base”, borradores de bitácora a partir de Zendesk (solo lectura). La comparación con la hoja y las filas para pegar están en `server/import.ts`; TikZen no escribe en esa hoja.
+- `server/feed.ts`: “Alimentar base”, y “Cerrar el día”, borradores de bitácora a partir de Zendesk (solo lectura). La comparación con la hoja y las filas para pegar están en `server/import.ts`; TikZen no escribe en esa hoja.
+- `server/reminders.ts`: recordatorios. `server/overdue.ts`: aviso por días en gestión. `server/backup.ts`: copias diarias de la bitácora en `.docum/respaldos`. Lo que reemplace la bitácora llama antes a `backup.before()`.
+- `shared/similar.ts`: casos parecidos, sin IA. `shared/report.ts`: informe para copiar.
 - `server/following.ts`: tickets marcados con “Seguir”. Lista local; no usa los seguidores de Zendesk.
 - `server/managed.ts`: cuándo entró y salió cada ticket del grupo y cómo terminó (resuelto, devuelto), leído del historial. Guarda copia de los devueltos hace poco, que la sincronización ya no sigue. `shared/workdays.ts`: festivos de Colombia y días en gestión.
 - `server/google/drive.ts`: OAuth y archivos de Drive. `shared/metrics.ts`: cálculos del tablero.

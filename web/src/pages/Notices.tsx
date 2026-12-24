@@ -1,4 +1,4 @@
-import { AlarmClock, ArrowRightLeft, BellRing, CheckCheck, CircleDot, Inbox, KeyRound, MessageCircle, MoonStar, ShieldCheck } from "lucide-react";
+import { AlarmClock, ArrowRightLeft, BellRing, CalendarClock, CheckCheck, CircleDot, Inbox, KeyRound, MessageCircle, MoonStar, ShieldCheck, Timer } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { Notice, NoticeKind } from "../../../shared/types.ts";
 import { api, useApi } from "../api.ts";
@@ -13,6 +13,8 @@ const ICON: Record<NoticeKind, ReactNode> = {
   reasignado: <ArrowRightLeft />,
   sla: <AlarmClock />,
   quieto: <MoonStar />,
+  gestion: <CalendarClock />,
+  recordatorio: <Timer />,
   sesion: <KeyRound />,
   aprobacion: <ShieldCheck />,
   sistema: <BellRing />,

@@ -80,6 +80,14 @@ export const solvedThatDay = (stays: Stay[], day: string) => {
   return Boolean(last?.to) && last!.end !== "devuelto" && textDay(last!.to!) === day;
 };
 
+/** Si es día hábil en Colombia. */
+export const isWorkday = (ms: number) => workdays(ms, ms) === 1;
+
+/** Cuántas veces volvió el ticket: tras devolverlo a otro grupo o tras resolverlo. */
+export const comebacks = (stays: Stay[] | null | undefined) => (stays ?? []).filter((_, i, all) => i > 0 && all[i - 1].end !== "movido").length;
+/** Desde cuántas vueltas se dice que un ticket rebota. */
+export const BOUNCES = 2;
+
 /**
  * En qué día de gestión iba el ticket un día dado: 1 el día que llegó. Si ya había salido, cuántos alcanzó. Con
  * `closing`, si ese día salió y volvió a entrar, vale el período que terminó.

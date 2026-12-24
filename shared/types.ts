@@ -161,6 +161,26 @@ export type TicketLog = {
   zendeskStatus: string | null;
 };
 export type FeedResult = { since: string; drafts: FeedDraft[]; checked: number; /** Tickets cuyo historial Zendesk no dejó leer. */ unread: number; truncated: boolean; states: string[] };
+/** Lo que queda por anotar al terminar el día. Nada se guarda hasta que la persona lo aprueba. */
+export type DayClose = {
+  day: string;
+  /** Registros de hoy que ya están. */
+  done: LogEntry[];
+  /** Se trabajaron hoy y faltan, o quedaron atrás en la bitácora. */
+  drafts: FeedDraft[];
+  /** Registrados hoy "en curso" que terminan el día sin resolver. */
+  open: FeedDraft[];
+  /** Asignados a la persona, sin registro ni gestión hoy. */
+  idle: FeedDraft[];
+  unread: number;
+  truncated: boolean;
+  states: string[];
+};
+/** Recordatorio de un ticket. Es de este equipo: Zendesk no lo conoce. */
+export type Reminder = { ticketId: number; at: string; note: string; /** Ya se avisó y espera que la persona lo atienda. */ due: boolean; /** Nulo si el ticket ya no está en la copia local. */ subject: string | null };
+/** Copia de la bitácora en este equipo. "antes": la que se hace justo antes de importar o restaurar. */
+export type LogBackup = { name: string; kind: "diaria" | "antes"; savedAt: string; count: number };
+export type BackupState = { list: LogBackup[]; folder: string; error: string | null };
 /** Diferencia entre la bitácora y la hoja conectada. */
 export type SheetGap = {
   url: string;
@@ -214,7 +234,7 @@ export type Proposal = {
   decidedAt: string | null;
 };
 
-export type NoticeKind = "nuevo" | "comentario" | "estado" | "reasignado" | "sla" | "quieto" | "sesion" | "aprobacion" | "sistema";
+export type NoticeKind = "nuevo" | "comentario" | "estado" | "reasignado" | "sla" | "quieto" | "gestion" | "recordatorio" | "sesion" | "aprobacion" | "sistema";
 export type Notice = {
   id: number;
   kind: NoticeKind;
@@ -262,6 +282,8 @@ export type Settings = {
   everyMinutes: number;
   slaMinutes: number;
   staleDays: number;
+  /** Días hábiles en gestión desde los que se avisa. 0: no avisar. */
+  managedDays: number;
   sprint: string;
   area: string;
 };

@@ -9,11 +9,12 @@ import type { AppState, ChatEvent, LogInput, Settings, TicketChanges, TicketScop
 import { createAssistant } from "./ai/assistant.ts";
 import { createAi } from "./ai/providers.ts";
 import { createTools } from "./ai/tools.ts";
+import { createBackup } from "./backup.ts";
 import { createBus } from "./bus.ts";
 import { VERSION, type Config } from "./config.ts";
 import { createConnection } from "./connection.ts";
 import { buildDashboard } from "./dashboard.ts";
-import { createSecrets, openDb } from "./db.ts";
+import { createSecrets, DEFAULT_SETTINGS, openDb } from "./db.ts";
 import { AppError, errorText } from "./errors.ts";
 import { createDrive } from "./google/drive.ts";
 import { createFeed } from "./feed.ts";
@@ -22,13 +23,17 @@ import { createImporter, MAX_FILE } from "./import.ts";
 import { createLogbook, LOG_LIMITS } from "./logbook.ts";
 import { createManaged } from "./managed.ts";
 import { createNotices } from "./notices.ts";
+import { createOverdue } from "./overdue.ts";
 import { createProposals } from "./proposals.ts";
+import { createReminders } from "./reminders.ts";
 import { createSync } from "./sync.ts";
 import { createSealer, masterKeyFromKeyring } from "./vault.ts";
 import { ALL_COMMENT_PAGES } from "./zendesk/client.ts";
 
 /** Tickets de la bitácora, desde el más reciente, a los que se les cuentan los días en gestión. */
 const MAX_LOG_TICKETS = 1000;
+/** Cada cuánto se miran los recordatorios y si toca la copia del día. */
+const TICK_MS = 20_000;
 const COOKIE = "docum_llave";
 const DIST = path.join(import.meta.dirname, "..", "dist");
 
@@ -63,6 +68,7 @@ const zSettings = z.object({
   everyMinutes: z.number().int().min(1).max(120),
   slaMinutes: z.number().int().min(5).max(2880),
   staleDays: z.number().int().min(1).max(90),
+  managedDays: z.number().int().min(0).max(90).default(DEFAULT_SETTINGS.managedDays),
   sprint: text(40),
   area: text(100),
 }) satisfies z.ZodType<Settings>;
@@ -93,6 +99,26 @@ export async function createApp(config: Config, options: AppOptions = {}) {
   const ai = createAi(db, secrets);
   const feed = createFeed({ db, connection, logbook, ai, managed });
   const following = createFollowing({ db, bus, connection });
+  const reminders = createReminders({ db, bus, connection, notices });
+  const overdue = createOverdue({ db, notices, connection, managed });
+  const backup = createBackup({ dataDir: config.dataDir, db, logbook });
+  backup.daily();
+  const ticker = setInterval(() => {
+    reminders.check();
+    backup.daily();
+  }, TICK_MS);
+  ticker.unref();
+  // Tras cada revisión, cuando ya no queda historial por leer: así los que se cumplen a la vez van en un solo aviso.
+  let counting = false;
+  let closed = false;
+  bus.on((e) => {
+    if (e.type !== "cambio" || (e.what !== "gestion" && e.what !== "tickets") || counting || closed) return;
+    counting = true;
+    void managed.idle().then(() => {
+      counting = false;
+      if (!closed) overdue.check();
+    });
+  });
   const tools = createTools({ db, connection, proposals, notices, logbook, drive });
   const assistant = createAssistant({ db, sealer, ai, tools, proposals, connection, bus });
 
@@ -192,6 +218,7 @@ export async function createApp(config: Config, options: AppOptions = {}) {
     sync.schedule();
     if (prev.scope !== next.scope || prev.viewId !== next.viewId) void sync.run();
     else sync.checkDeadlines();
+    if (prev.managedDays !== next.managedDays) overdue.check();
     bus.emit({ type: "cambio", what: "estado" });
     return next;
   });
@@ -286,6 +313,13 @@ export async function createApp(config: Config, options: AppOptions = {}) {
     return { list: list.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), truncated: false, noGroups: false, missing: ids.filter((id) => !byId.has(id)) };
   });
   app.put<{ Params: { id: string } }>("/api/tickets/:id/seguir", async (req) => following.set(parse(zId, req.params.id), parse(z.object({ seguir: z.boolean() }), req.body).seguir));
+  // Los recordatorios también son de este equipo.
+  app.get("/api/recordatorios", async () => reminders.list());
+  app.put<{ Params: { id: string } }>("/api/tickets/:id/recordatorio", async (req) => {
+    const b = parse(z.object({ at: text(40), note: text(300).default("") }), req.body);
+    return reminders.set(parse(zId, req.params.id), b.at, b.note);
+  });
+  app.delete<{ Params: { id: string } }>("/api/tickets/:id/recordatorio", async (req) => reminders.remove(parse(zId, req.params.id)));
   app.get("/api/tickets/buscar", async (req) => {
     const { q } = parse(z.object({ q: z.string().trim().min(2).max(200) }), req.query);
     const list = await zendesk(() => connection.client.search(connection.user(), q));
@@ -392,6 +426,13 @@ export async function createApp(config: Config, options: AppOptions = {}) {
     return reply.header("content-type", "text/csv; charset=utf-8").header("content-disposition", 'attachment; filename="' + name + '"').send(logbook.csv(filter));
   });
 
+  app.get("/api/bitacora/copias", async () => backup.state());
+  app.post("/api/bitacora/copias/restaurar", async (req) => {
+    const done = backup.restore(parse(z.object({ name: text(80) }), req.body).name);
+    logChanged();
+    return done;
+  });
+
   const zSheet = text(200).nullable().default(null);
   app.post("/api/bitacora/importar/archivo", { bodyLimit: Math.ceil(MAX_FILE * 1.4) }, async (req) => {
     const b = parse(z.object({ name: text(260), data: z.base64(), sheet: zSheet }), req.body);
@@ -407,10 +448,12 @@ export async function createApp(config: Config, options: AppOptions = {}) {
   });
   app.post("/api/bitacora/importar", async (req) => {
     const b = parse(z.object({ id: text(40), changes: z.boolean() }), req.body);
+    backup.before();
     return importer.apply(b.id, b.changes);
   });
   // Alimentar la base: buscar, redactar, guardar lo aprobado y preparar las filas para la hoja.
   app.post("/api/bitacora/alimentar/buscar", async (req) => feed.find(parse(z.object({ since: text(10) }), req.body).since));
+  app.post("/api/bitacora/cierre", async () => feed.closeDay());
   app.post("/api/bitacora/alimentar/redactar", async (req) => {
     const b = parse(z.object({ ticketId: zId, day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }), req.body);
     return feed.write(b.ticketId, b.day);
@@ -559,11 +602,16 @@ export async function createApp(config: Config, options: AppOptions = {}) {
     assistant,
     ai,
     logbook,
+    reminders,
+    overdue,
+    backup,
     drive,
     key,
     mcpToken,
     controlToken,
     async close() {
+      closed = true;
+      clearInterval(ticker);
       drive.close();
       await importer.close();
       await Promise.all([sync.stop(), managed.stop(), assistant.close(), connection.close()]);

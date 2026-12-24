@@ -5,7 +5,7 @@
 import { generateText } from "ai";
 import { LOG_STATES, logTone, tally } from "../shared/logstats.ts";
 import { isOpen, solvedOn } from "../shared/metrics.ts";
-import type { FeedDraft, FeedResult, LogEntry, LogInput, Ticket, TicketLog } from "../shared/types.ts";
+import type { DayClose, FeedDraft, FeedResult, LogEntry, LogInput, Ticket, TicketLog } from "../shared/types.ts";
 import { aiErrorText, type Ai } from "./ai/providers.ts";
 import { redact } from "./ai/redact.ts";
 import type { Connection } from "./connection.ts";
@@ -13,6 +13,7 @@ import type { Db } from "./db.ts";
 import { AppError } from "./errors.ts";
 import { checkLogInput, dayText, LOG_LIMITS, oneLine, type Logbook } from "./logbook.ts";
 import type { ManagedTickets } from "./managed.ts";
+import { isActive } from "./sync.ts";
 import { ZendeskError, type TicketHistory } from "./zendesk/client.ts";
 
 const DAY = 86_400_000;
@@ -52,23 +53,27 @@ function outcomeOn(h: TicketHistory, day: string, status: Status): Outcome | nul
   return status?.category === "solved" || status?.category === "closed" ? "resuelto" : null;
 }
 
+/** Un estado de la bitácora: primero los que ya usa; si no tiene, uno de los de partida, escrito como los suyos. */
+function wordFor({ states, upper, log }: Book, fits: (s: string) => boolean): string | undefined {
+  const own = states.find(fits);
+  if (own) return own;
+  const base = LOG_STATES.find(fits);
+  return base && log.length && !upper ? base[0] + base.slice(1).toLocaleLowerCase("es") : base;
+}
+/** "No se resolvió ese día" y parecidos. */
+const unsolved = (s: string) => /^no.*res(ol|uel)/.test(plain(s));
+
 /** El estado que mejor corresponde, con las palabras que ya usa la bitácora. Vacío si ninguna sirve. */
-export function suggestState(status: Status | { label: string; category: string }, outcome: Outcome | null, isToday: boolean, { states, upper, log }: Book): string {
+export function suggestState(status: Status | { label: string; category: string }, outcome: Outcome | null, isToday: boolean, book: Book): string {
+  const { states } = book;
+  const known = (fits: (s: string) => boolean) => wordFor(book, fits);
   if (outcome === "devuelto") return known((s) => /^devuel/.test(plain(s))) ?? known((s) => logTone(s) === "devuelto")!;
   const sure = guessState(status, isToday, states);
   if (sure) return sure;
   if (outcome === "resuelto") return known((s) => logTone(s) === "resuelto")!;
   if (!status) return "";
-  if (!isToday) return states.find((s) => /^no.*res(ol|uel)/.test(plain(s))) ?? "";
+  if (!isToday) return states.find(unsolved) ?? "";
   return status.category === "new" || status.category === "open" ? (states.find((s) => logTone(s) === "curso") ?? "") : "";
-
-  /** Primero los que ya usa; si no tiene, uno de los de partida, escrito como los suyos. */
-  function known(fits: (s: string) => boolean): string | undefined {
-    const own = states.find(fits);
-    if (own) return own;
-    const base = LOG_STATES.find(fits);
-    return base && log.length && !upper ? base[0] + base.slice(1).toLocaleLowerCase("es") : base;
-  }
 }
 
 export function createFeed(deps: { db: Db; connection: Connection; logbook: Logbook; ai: Ai; managed: ManagedTickets }) {
@@ -186,6 +191,34 @@ export function createFeed(deps: { db: Db; connection: Connection; logbook: Logb
         connection.noteError(e);
         throw e;
       }
+    },
+
+    /** Lo que queda por anotar hoy: lo que falta, lo que sigue "en curso" y los tickets sin gestión. Solo lee. */
+    async closeDay(): Promise<DayClose> {
+      const day = localDay(Date.now());
+      const r = await this.find(day);
+      const book = readBook();
+      const me = connection.user();
+      const pending = wordFor(book, unsolved)!;
+      const done = book.log.filter((e) => e.fechaGestion === day);
+      const taken = new Set([...done, ...r.drafts.map((d) => d.entry)].map((e) => e.ticketId));
+      const late = new Set(r.drafts.flatMap((d) => (d.replaces ? [d.replaces.id] : [])));
+      const stays = managed.list();
+      const open = done.flatMap((e): FeedDraft[] => {
+        const t = db.ticket(e.ticketId);
+        if (logTone(e.estado) !== "curso" || late.has(e.id) || (t && !isActive(t))) return [];
+        const { id: _id, ...entry } = e;
+        return [{ entry: { ...entry, estado: pending }, subject: t?.subject ?? (e.requerimiento || "Ticket " + e.ticketId), url: t?.url ?? connection.status().baseUrl + "/agent/tickets/" + e.ticketId, zendeskStatus: t?.statusLabel ?? null, known: true, replaces: e }];
+      });
+      const idle = db
+        .tickets()
+        .filter((t) => isActive(t) && t.assigneeId === me.id && !taken.has(t.id))
+        .map((t): FeedDraft => {
+          const d = draft(t, { mine: [], statuses: [], stays: stays[t.id] ?? [] }, day, day, book);
+          return { entry: { ...d.entry, estado: pending }, subject: t.subject, url: t.url, zendeskStatus: t.statusLabel, known: Boolean(d.previous), replaces: null };
+        });
+      const states = r.states.length ? [...new Set([...r.states, pending])] : [];
+      return { day, done, drafts: r.drafts, open, idle, unread: r.unread, truncated: r.truncated, states };
     },
 
     /**

@@ -21,6 +21,10 @@ export function duration(minutes: number | null): string {
   const days = DECIMAL.format(minutes / 1440);
   return days + (days === "1" ? " día" : " días");
 }
+const SOON = new Intl.DateTimeFormat("es-CO", { weekday: "short", hour: "numeric", minute: "2-digit" });
+const LATER = new Intl.DateTimeFormat("es-CO", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+/** Cuándo es, en pocas letras: "lun, 9:00 a. m.". */
+export const shortTime = (iso: string) => (Math.abs(Date.parse(iso) - Date.now()) < 6 * 86_400_000 ? SOON : LATER).format(new Date(iso));
 /** Fecha local de hoy como AAAA-MM-DD. */
 export const today = () => new Date().toLocaleDateString("sv-SE");
 export const size = (bytes: number) => (bytes < 1024 * 1024 ? Math.max(1, Math.round(bytes / 1024)) + " KB" : (bytes / 1024 / 1024).toFixed(1) + " MB");

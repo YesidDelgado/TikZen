@@ -4,6 +4,13 @@ Las versiones siguen el formato *mayor.menor.arreglo*.
 
 ## Sin publicar
 
+- **Cerrar el día:** en Inicio y en Bitácora. Muestra juntos los tickets que trabajaste y faltan en la bitácora, los que quedaron “en curso” y los que no tocaste, para revisarlos y guardarlos de una vez.
+- **Aviso por días en gestión:** avisa cuando un ticket tuyo llega a 3 días hábiles. El número se cambia en Ajustes.
+- **Tickets que rebotan:** marca los que han vuelto dos o más veces a tu grupo, con fechas y quién los movió. El Tablero los cuenta.
+- **Recordarme:** pon hora y nota a un ticket y TikZen te avisa. Queda en tu equipo.
+- **Casos parecidos:** al abrir un ticket, muestra qué hiciste en casos parecidos de tu bitácora. Sin IA.
+- **Informe:** resumen de un sprint o unas fechas, listo para copiar o descargar.
+- **Copias de la bitácora:** una al empezar cada día y otra antes de importar. Se restauran en Ajustes.
 - **Días en gestión:** cada ticket, en el Tablero, en Tickets y en la Bitácora, dice cuántos días hábiles lleva en tu grupo, sin sábados, domingos ni festivos de Colombia. Si sale del grupo y vuelve, o se reabre, empieza de cero. En la Bitácora, cada registro dice cuántos llevaba ese día.
 - **Imágenes del ticket:** se reconocen aunque Zendesk las entregue como archivo genérico o con la dirección de otra marca, y se abren en grande. Si una no carga, dice por qué.
 - **Tema oscuro:** los bloques se distinguen del fondo, la opción elegida resalta y las notas internas vuelven a verse en naranja.

@@ -119,6 +119,18 @@ export function createLogbook(db: Db) {
         throw e;
       }
     },
+    /** Cambia toda la bitácora por esta lista. Todo o nada. */
+    replaceAll(entries: LogInput[]) {
+      sql.exec("BEGIN");
+      try {
+        sql.exec("DELETE FROM log_entries");
+        for (const e of entries) insert(e);
+        sql.exec("COMMIT");
+      } catch (e) {
+        sql.exec("ROLLBACK");
+        throw e;
+      }
+    },
     remove: (id: number) => void sql.prepare("DELETE FROM log_entries WHERE id=?").run(id),
     /** CSV con punto y coma: Excel en español lo abre directamente en columnas. */
     csv(filter: Partial<LogFilter> = {}, separator = ";"): string {

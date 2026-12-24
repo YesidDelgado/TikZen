@@ -2,7 +2,7 @@ import { Filter, RefreshCw, X } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { AGES, ageLabel, boardMetrics, deadlineOf, isOpen } from "../../../shared/metrics.ts";
 import { PRIORITY_LABEL, STATUS_ORDER, type AppState, type LogEntry, type Managed, type Priority, type Ticket } from "../../../shared/types.ts";
-import { arrivedOn, managedOn, returnedOn, solvedThatDay } from "../../../shared/workdays.ts";
+import { arrivedOn, BOUNCES, comebacks, managedDays, managedOn, returnedOn, solvedThatDay } from "../../../shared/workdays.ts";
 import { api, useApi } from "../api.ts";
 import { Bars, Trend } from "../charts.tsx";
 import { ago, duration, today } from "../format.ts";
@@ -102,6 +102,9 @@ function ZendeskBoard({ state, tabs }: { state: AppState; tabs: ReactNode }) {
   const stale = active.filter((t) => (t.status === "new" || t.status === "open") && now - Date.parse(t.updatedAt) > state.settings.staleDays * 86_400_000);
 
   const staysOf = (t: Ticket) => managed?.[t.id] ?? [];
+  const longFrom = state.settings.managedDays;
+  const long = longFrom ? active.filter((t) => (managedDays(t, managed) ?? 0) >= longFrom) : [];
+  const bouncing = active.filter((t) => comebacks(managed?.[t.id]) >= BOUNCES);
   const here = new Set(all.map((t) => t.id));
   const groupNames = new Map([...gone, ...all].map((t) => [t.groupId, t.group]));
   /** Para el grupo vale dónde estuvo ese día, no dónde está hoy. */
@@ -140,6 +143,8 @@ function ZendeskBoard({ state, tabs }: { state: AppState; tabs: ReactNode }) {
     solicitante: [(day ? "Pedidos por " : "Creados en el período por ") + (value === OTHERS ? "otras personas" : value), asked.filter((t) => (value === OTHERS ? !leaders.some(([name]) => name === t.requester) : t.requester === value))],
     vencimiento: ["Vencidos o por vencer", [...late, ...near]],
     quietos: ["Sin movimiento", stale],
+    largos: ["Con " + longFrom + (longFrom === 1 ? " día" : " días") + " en gestión o más", long],
+    rebotan: ["Han vuelto a tu grupo " + BOUNCES + " veces o más", bouncing],
     llegaron: ["Llegaron ese día", arrived],
     resueltos: ["Resueltos ese día", solvedThen],
     devueltos: ["Devueltos ese día", returnedThen],
@@ -255,6 +260,8 @@ function ZendeskBoard({ state, tabs }: { state: AppState; tabs: ReactNode }) {
                 <Kpi label="Activos ahora" value={active.length} note={active.length === 1 ? "ticket por resolver" : "tickets por resolver"} active={!pick} onClick={() => setPick(null)} />
                 <Kpi label="Vencidos o por vencer" value={late.length + near.length} note={late.length + (late.length === 1 ? " vencido, " : " vencidos, ") + near.length + " por vencer"} tone={late.length ? "bad" : near.length ? "warn" : undefined} active={kind === "vencimiento"} onClick={() => toggle("vencimiento:")} />
                 <Kpi label="Sin movimiento" value={stale.length} note={"más de " + state.settings.staleDays + " días"} tone={stale.length ? "warn" : undefined} active={kind === "quietos"} onClick={() => toggle("quietos:")} />
+                {longFrom > 0 && <Kpi label={"Con " + longFrom + (longFrom === 1 ? " día o más" : " días o más")} value={long.length} note="hábiles en gestión" tone={long.length ? "warn" : undefined} active={kind === "largos"} onClick={() => toggle("largos:")} />}
+                <Kpi label="Rebotan" value={bouncing.length} note={"volvieron " + BOUNCES + " veces o más"} tone={bouncing.length ? "warn" : undefined} active={kind === "rebotan"} onClick={() => toggle("rebotan:")} />
                 <Kpi label="Creados" value={m.created} note={compare(m.created, m.createdBefore)} />
                 <Kpi label="Resueltos" value={m.solved} note={compare(m.solved, m.solvedBefore)} />
                 <Kpi label="Primera respuesta" value={duration(m.firstReply)} note={before(m.firstReplyBefore)} />

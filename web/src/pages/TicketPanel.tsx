@@ -1,12 +1,15 @@
-import { Bookmark, BookmarkCheck, BookPlus, Check, ChevronUp, ExternalLink, Eye, Lock, MessageCircle, Paperclip, ScrollText, Sparkles, Tags } from "lucide-react";
-import { useId, useRef, useState } from "react";
-import { STATUS_LABEL, statusesFor, type AppState, type AssignAgent, type AssignGroup, type Managed, type Proposal, type TicketChanges, type TicketDetail, type TicketEvent, type TicketFile, type TicketStatus } from "../../../shared/types.ts";
+import { Bookmark, BookmarkCheck, BookPlus, Check, ChevronUp, ExternalLink, Eye, Lightbulb, Lock, MessageCircle, Paperclip, ScrollText, Sparkles, Tags, Timer, Undo2 } from "lucide-react";
+import { useId, useMemo, useRef, useState } from "react";
+import { similarCases } from "../../../shared/similar.ts";
+import { STATUS_LABEL, statusesFor, type AppState, type AssignAgent, type AssignGroup, type LogEntry, type Managed, type Proposal, type Reminder, type Stay, type TicketChanges, type TicketDetail, type TicketEvent, type TicketFile, type TicketStatus } from "../../../shared/types.ts";
+import { BOUNCES, comebacks } from "../../../shared/workdays.ts";
 import { api, imageProblem, useApi } from "../api.ts";
-import { ago, full, size } from "../format.ts";
+import { ago, full, logDate, shortTime, size } from "../format.ts";
 import { askAssistant, go } from "../nav.ts";
 import { LiveProposal, ProposalCard } from "../Proposal.tsx";
 import { ActionButton, Banner, Button, Dialog, errText, Field, Loading, PriorityTag, Segmented, StatusPill, useToast } from "../ui.tsx";
 import { TicketLogForm } from "./LogForm.tsx";
+import { RemindDialog } from "./Remind.tsx";
 import { Deadline, ManagedDays } from "./Tickets.tsx";
 
 type Shown = "todo" | "publicas" | "internas";
@@ -119,6 +122,49 @@ function TagList({ tags }: { tags: string[] }) {
   );
 }
 
+/** Cada vez que el ticket entró o salió del grupo, y quién lo movió. */
+function Rounds({ stays, events }: { stays: Stay[]; events: TicketEvent[] }) {
+  const lines = stays.flatMap((s, i) => {
+    const before = stays[i - 1]?.end;
+    const enter = before === "movido" ? [] : [{ at: s.from, text: !before ? "Llegó a tu grupo" : before === "resuelto" ? "Se volvió a abrir" : "Volvió a tu grupo" }];
+    return s.to ? [...enter, { at: s.to, text: { resuelto: "Se resolvió", devuelto: "Se devolvió", movido: "Pasó a otro de tus grupos" }[s.end ?? "movido"] }] : enter;
+  });
+  return (
+    <ul className="more-list">
+      {lines.map(({ at, text }, i) => {
+        const event = events.find((e) => e.at === at);
+        const group = text === "Se devolvió" && event?.changes.find((c) => c.what === "Grupo")?.to;
+        return (
+          <li key={i}>
+            <time className="meta">{full(at)}</time> {text}
+            {group && " a " + group}
+            {event && <span className="meta"> · {event.author}</span>}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function Similar({ list }: { list: LogEntry[] }) {
+  return (
+    <ul className="more-list">
+      {list.map((e) => (
+        <li key={e.id}>
+          <button type="button" className="link" onClick={() => go("tickets", e.ticketId)}>
+            #{e.ticketId}
+          </button>{" "}
+          <b>{e.requerimiento}</b>{" "}
+          <span className="meta">
+            {logDate(e.fechaGestion)} · {e.estado}
+          </span>
+          <p>{e.observacion}</p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function TicketPanel({ id, state, onClose }: { id: number; state: AppState; onClose(): void }) {
   const { data: d, error, reload } = useApi<TicketDetail>("/api/tickets/" + id, "tickets");
   const { data: open } = useApi<Proposal[]>("/api/propuestas?ver=pendientes", "propuestas");
@@ -127,11 +173,20 @@ export function TicketPanel({ id, state, onClose }: { id: number; state: AppStat
   const following = useApi<number[]>("/api/tickets/siguiendo", "tickets");
   const managed = useApi<Managed>("/api/gestion", "gestion").data;
   const followed = following.data?.includes(id) ?? false;
+  const reminder = useApi<Reminder[]>("/api/recordatorios", "recordatorios", "tickets").data?.find((r) => r.ticketId === id);
+  const log = useApi<LogEntry[]>("/api/bitacora", "bitacora").data;
+  const [reminding, setReminding] = useState(false);
+  /** Se abren aquí mismo al pulsarlos; cerrados no ocupan espacio. */
+  const [more, setMore] = useState<"vueltas" | "parecidos" | null>(null);
   const [review, setReview] = useState<number | null>(null);
   const [shown, setShown] = useState<Shown>("todo");
   const [logging, setLogging] = useState(false);
   const waiting = (open ?? []).filter((p) => p.ticketId === id && p.id !== review);
   const t = d?.ticket;
+  const subject = t?.subject;
+  const similar = useMemo(() => (subject && log ? similarCases(subject, id, log) : []), [subject, id, log]);
+  const stays = managed?.[id] ?? [];
+  const returns = comebacks(stays);
   const comments = d?.comments ?? [];
   const chatCount = comments.filter((c) => c.chat).length;
   const publicCount = comments.filter((c) => c.public).length;
@@ -188,10 +243,27 @@ export function TicketPanel({ id, state, onClose }: { id: number; state: AppStat
                 </span>
               )}
               <TagList tags={t.tags} />
+              {reminder && (
+                <button type="button" className="tag tag-more tag-hint" title={"Recordatorio: " + full(reminder.at) + (reminder.note ? " · " + reminder.note : "")} onClick={() => setReminding(true)}>
+                  <Timer /> {reminder.due ? "Recordado " + ago(reminder.at) : shortTime(reminder.at)}
+                </button>
+              )}
+              {returns >= BOUNCES && (
+                <button type="button" className="tag tag-more tag-warn" aria-expanded={more === "vueltas"} title="Ver cuándo entró y salió de tu grupo" onClick={() => setMore(more === "vueltas" ? null : "vueltas")}>
+                  <Undo2 /> Volvió {returns} veces
+                </button>
+              )}
+              {similar.length > 0 && (
+                <button type="button" className="tag tag-more tag-hint" aria-expanded={more === "parecidos"} title="Ver qué hiciste en casos parecidos de tu bitácora" onClick={() => setMore(more === "parecidos" ? null : "parecidos")}>
+                  <Lightbulb /> {similar.length === 1 ? "1 caso parecido" : similar.length + " casos parecidos"}
+                </button>
+              )}
             </div>
+            {more === "vueltas" && <Rounds stays={stays} events={events.data ?? []} />}
+            {more === "parecidos" && <Similar list={similar} />}
             <div className="row wrap ticket-actions">
               <Button icon={<Sparkles />} disabled={!state.ai} title={state.ai ? undefined : "Conecta una IA primero"} onClick={() => askAssistant("Revisa el ticket #" + id + ", explícame qué necesita y propón una respuesta.")}>
-                Pedir una respuesta a la IA
+                Pedir respuesta a la IA
               </Button>
               <Button icon={<ScrollText />} disabled={!state.ai} title={state.ai ? undefined : "Conecta una IA primero"} onClick={() => askAssistant("Resume el ticket #" + id + " en pocas líneas: qué pide, qué se ha hecho, en qué va y qué falta. Solo el resumen, sin proponer cambios.")}>
                 Resumir ticket
@@ -213,6 +285,7 @@ export function TicketPanel({ id, state, onClose }: { id: number; state: AppStat
                   {followed ? "Dejar de seguir" : "Seguir"}
                 </ActionButton>
               )}
+              <Button icon={<Timer />} className={reminder ? "followed" : ""} aria-label="Recordarme este ticket" title="Recordarme este ticket. No cambia nada en Zendesk" onClick={() => setReminding(true)} />
             </div>
             {waiting.map((p) => (
               <ProposalCard key={p.id} proposal={p} onDone={reload} />
@@ -289,6 +362,7 @@ export function TicketPanel({ id, state, onClose }: { id: number; state: AppStat
           </div>
         </Dialog>
       )}
+      {reminding && <RemindDialog ticketId={id} current={reminder} onClose={() => setReminding(false)} />}
       {logging && <TicketLogForm ticketId={id} onClose={() => setLogging(false)} />}
     </Dialog>
   );

@@ -1,12 +1,13 @@
-import { ArrowRight, ChartColumn, Check, MessageSquareText } from "lucide-react";
+import { ArrowRight, CalendarCheck, ChartColumn, Check, MessageSquareText } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import type { AppState, Dashboard, Notice } from "../../../shared/types.ts";
+import type { AppState, Dashboard, Notice, Reminder } from "../../../shared/types.ts";
 import { api, useApi } from "../api.ts";
 import { Bars } from "../charts.tsx";
 import { openNotice } from "../App.tsx";
-import { ago } from "../format.ts";
+import { ago, full, shortTime } from "../format.ts";
 import { askAssistant, go } from "../nav.ts";
-import { Banner, Button, Empty, Loading, PriorityTag, StatusPill } from "../ui.tsx";
+import { ActionButton, Banner, Button, Empty, Loading, PriorityTag, StatusPill } from "../ui.tsx";
+import { DayCloseDialog } from "./DayClose.tsx";
 import { enableDesktopNotices, noticePermission } from "./Notices.tsx";
 
 function Tile({ label, value, note, tone, onClick }: { label: string; value: number; note?: string; tone?: "bad" | "warn"; onClick(): void }) {
@@ -53,9 +54,39 @@ function Setup({ state }: { state: AppState }) {
   );
 }
 
+/** Los que ya se avisaron van primero y se quedan hasta que la persona los da por atendidos. */
+function Reminders() {
+  const { data } = useApi<Reminder[]>("/api/recordatorios", "recordatorios", "tickets");
+  if (!data?.length) return null;
+  return (
+    <section className="card">
+      <h2>Recordatorios</h2>
+      <ul className="rows">
+        {[...data].sort((a, b) => Number(b.due) - Number(a.due)).map((r) => (
+          <li key={r.ticketId} className="row">
+            <button type="button" className="row-link" onClick={() => go("tickets", r.ticketId)}>
+              {r.due && <span className="level level-aviso" />}
+              <span className="grow">
+                <span className="row-title">{r.note || r.subject || "Ticket #" + r.ticketId}</span>
+                <span className="meta" title={full(r.at)}>
+                  #{r.ticketId} · {r.due ? ago(r.at) : shortTime(r.at)}
+                  {r.note && r.subject && " · " + r.subject}
+                </span>
+              </span>
+            </button>
+            {r.due && <ActionButton kind="ghost" icon={<Check />} aria-label={"Ya atendí el ticket " + r.ticketId} title="Ya lo atendí" action={() => api("DELETE", "/api/tickets/" + r.ticketId + "/recordatorio")} />}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export function Home({ state }: { state: AppState }) {
   const { data: d, error } = useApi<Dashboard>("/api/tablero", "tickets", "estado");
   const { data: notices } = useApi<Notice[]>("/api/avisos", "avisos");
+  const [closing, setClosing] = useState(false);
+  const agent = state.zendesk.state === "conectado" && state.zendesk.user?.role !== "end-user";
   const name = state.zendesk.user?.name.split(" ")[0];
   const recent = (notices ?? []).filter((n) => !n.read).slice(0, 6);
   return (
@@ -68,6 +99,11 @@ export function Home({ state }: { state: AppState }) {
         {state.zendesk.user && (
           <Button icon={<ChartColumn />} onClick={() => go("tablero")}>
             Ver tablero
+          </Button>
+        )}
+        {agent && (
+          <Button icon={<CalendarCheck />} onClick={() => setClosing(true)}>
+            Cerrar el día
           </Button>
         )}
         {state.zendesk.user && state.ai && (
@@ -114,6 +150,7 @@ export function Home({ state }: { state: AppState }) {
               )}
             </section>
             <div className="stack">
+              <Reminders />
               <Bars title="Activos por estado" rows={d.byStatus.map((s) => ({ label: s.label, count: s.count }))} />
               <Bars title="Activos por antigüedad" rows={d.byAge} />
               <section className="card">
@@ -151,6 +188,7 @@ export function Home({ state }: { state: AppState }) {
           </div>
         </>
       ) : null}
+      {closing && <DayCloseDialog state={state} onClose={() => setClosing(false)} />}
     </>
   );
 }

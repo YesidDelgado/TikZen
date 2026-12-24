@@ -1,8 +1,66 @@
 import { useState } from "react";
-import type { AppState, AuditEntry, Settings } from "../../../shared/types.ts";
+import type { AppState, AuditEntry, BackupState, Settings } from "../../../shared/types.ts";
 import { api, useApi } from "../api.ts";
 import { full } from "../format.ts";
-import { ActionButton, Banner, Field, Loading, Switch, useToast } from "../ui.tsx";
+import { ActionButton, Banner, Button, Dialog, Field, Loading, Switch, useToast } from "../ui.tsx";
+
+const records = (n: number) => n + (n === 1 ? " registro" : " registros");
+
+function Backups() {
+  const { data, error } = useApi<BackupState>("/api/bitacora/copias", "bitacora");
+  const [name, setName] = useState("");
+  const [asking, setAsking] = useState(false);
+  const toast = useToast();
+  const list = data?.list ?? [];
+  const copy = list.find((c) => c.name === name) ?? list[0];
+  return (
+    <section className="card">
+      <h2>Copias de la bitácora</h2>
+      <p className="meta">Se guarda una al empezar cada día y otra antes de importar o restaurar. Sirven si borras o cambias algo por error. Están en este equipo: no protegen si el disco se daña.</p>
+      {(error ?? data?.error) && <Banner tone="bad">No se pudo hacer la copia: {error ?? data?.error}</Banner>}
+      {copy ? (
+        <div className="row wrap backup">
+          <select className="grow" aria-label="Copia" value={copy.name} onChange={(e) => setName(e.target.value)}>
+            {list.map((c) => (
+              <option key={c.name} value={c.name}>
+                {full(c.savedAt)} · {records(c.count)}
+                {c.kind === "antes" ? " · antes de un cambio" : ""}
+              </option>
+            ))}
+          </select>
+          <Button onClick={() => setAsking(true)}>Restaurar</Button>
+        </div>
+      ) : (
+        data && <p className="meta">Todavía no hay copias: la primera se hace cuando tengas registros.</p>
+      )}
+      {data && <p className="meta path">Carpeta: {data.folder}</p>}
+      {asking && copy && (
+        <Dialog title="Restaurar la bitácora" onClose={() => setAsking(false)}>
+          <div className="dialog-body">
+            <p>
+              Tu bitácora queda como estaba el <b>{full(copy.savedAt)}</b>, con {records(copy.count)}. Lo que cambiaste después deja de verse.
+            </p>
+            <p className="meta">Antes se guarda una copia de lo que tienes ahora, por si quieres volver. Tu hoja de Google y tus tickets no cambian.</p>
+          </div>
+          <footer className="dialog-foot">
+            <Button onClick={() => setAsking(false)}>Cancelar</Button>
+            <ActionButton
+              kind="danger"
+              action={async () => {
+                const r = await api<{ count: number }>("POST", "/api/bitacora/copias/restaurar", { name: copy.name });
+                setAsking(false);
+                setName("");
+                toast("Bitácora restaurada: " + records(r.count));
+              }}
+            >
+              Restaurar esta copia
+            </ActionButton>
+          </footer>
+        </Dialog>
+      )}
+    </section>
+  );
+}
 
 const ACTOR = { yo: "Tú", asistente: "Asistente", mcp: "Cliente MCP", sistema: "TikZen" };
 
@@ -14,7 +72,7 @@ export function SettingsPage({ state }: { state: AppState }) {
   const audit = useApi<AuditEntry[]>("/api/actividad", "estado", "propuestas", "chat", "bitacora");
   const set = (patch: Partial<Settings>) => setS({ ...s, ...patch });
   const dirty = JSON.stringify(s) !== JSON.stringify(state.settings);
-  const number = (key: "everyMinutes" | "slaMinutes" | "staleDays", label: string, min: number, max: number) => (
+  const number = (key: "everyMinutes" | "slaMinutes" | "staleDays" | "managedDays", label: string, min: number, max: number) => (
     <Field label={label}>
       <input type="number" min={min} max={max} value={s[key]} onChange={(e) => set({ [key]: e.target.valueAsNumber || min })} />
     </Field>
@@ -87,6 +145,7 @@ export function SettingsPage({ state }: { state: AppState }) {
             {number("everyMinutes", "Revisar cada (minutos)", 1, 120)}
             {number("slaMinutes", "Avisar antes de vencer (minutos)", 5, 2880)}
             {number("staleDays", "Sin movimiento después de (días)", 1, 90)}
+            {number("managedDays", "Días hábiles en gestión (0: no avisar)", 0, 90)}
           </div>
         </section>
         <section className="card">
@@ -100,6 +159,7 @@ export function SettingsPage({ state }: { state: AppState }) {
             </Field>
           </div>
         </section>
+        <Backups />
         <section className="card">
           <h2>Actividad</h2>
           <p className="meta">Lo último que hicieron tú, la IA y TikZen.</p>

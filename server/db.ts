@@ -46,6 +46,7 @@ export const DEFAULT_SETTINGS: Settings = {
   everyMinutes: 3,
   slaMinutes: 60,
   staleDays: 3,
+  managedDays: 3,
   sprint: "",
   area: "DOCUM DATA",
 };
