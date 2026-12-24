@@ -72,6 +72,14 @@ export const arrivedOn = (stays: Stay[], day: string) => stays.some((s) => textD
 /** Si el ticket estuvo en gestión ese día, aunque fuera un rato. */
 export const managedOn = (stays: Stay[], day: string) => stays.some((s) => textDay(s.from) <= day && (!s.to || textDay(s.to) >= day));
 
+/** Si ese día se devolvió: pasó a un grupo que no es de la persona, aunque después haya vuelto. */
+export const returnedOn = (stays: Stay[], day: string) => stays.some((s) => s.end === "devuelto" && textDay(s.to!) === day);
+/** Si ese día se resolvió y no volvió a abrirse. */
+export const solvedThatDay = (stays: Stay[], day: string) => {
+  const last = stays.at(-1);
+  return Boolean(last?.to) && last!.end !== "devuelto" && textDay(last!.to!) === day;
+};
+
 /**
  * En qué día de gestión iba el ticket un día dado: 1 el día que llegó. Si ya había salido, cuántos alcanzó. Con
  * `closing`, si ese día salió y volvió a entrar, vale el período que terminó.

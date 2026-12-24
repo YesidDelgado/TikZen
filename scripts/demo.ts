@@ -31,6 +31,9 @@ for (const [ticketId, back, requerimiento, observacion, estado] of [
   [90112, 2, "Oficio devuelto por falta de anexos", "Volvió con los anexos completos.", "NO SE RESOLVIÓ ESE DÍA"],
   [90112, 1, "Oficio devuelto por falta de anexos", "Se valida el anexo 2.", "NO SE RESOLVIÓ ESE DÍA"],
   [90112, 0, "Oficio devuelto por falta de anexos", "En revisión final.", "EN CURSO"],
+  [90116, 1, "Cambio de clave de un usuario externo", "Se valida quién puede hacer el cambio.", "NO SE RESOLVIÓ ESE DÍA"],
+  [90118, 1, "Anexo que no abre en el visor", "Se revisa el formato del anexo.", "NO SE RESOLVIÓ ESE DÍA"],
+  [90118, 0, "Anexo que no abre en el visor", "Se prueba en otro equipo.", "EN CURSO"],
   [90107, 0, "Radicado de salida aparece duplicado", "Se compara el radicado con su copia.", "EN CURSO"],
 ] as const) docum.logbook.add({ ticketId, sprint: "12", fechaGestion: day(back), fechaInicio: day(back), fechaFin: day(back), responsable: "Persona Demo", requerimiento, area: "DATOS", observacion, estado });
 await docum.connection.connectPasted("_zendesk_session=" + zendesk.state.session);

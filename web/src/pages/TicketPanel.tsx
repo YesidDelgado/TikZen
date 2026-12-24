@@ -1,12 +1,12 @@
 import { Bookmark, BookmarkCheck, BookPlus, Check, ChevronUp, ExternalLink, Eye, Lock, MessageCircle, Paperclip, ScrollText, Sparkles, Tags } from "lucide-react";
 import { useId, useRef, useState } from "react";
-import { STATUS_LABEL, statusesFor, type AppState, type AssignAgent, type AssignGroup, type LogInput, type Managed, type Proposal, type TicketChanges, type TicketDetail, type TicketEvent, type TicketFile, type TicketStatus } from "../../../shared/types.ts";
+import { STATUS_LABEL, statusesFor, type AppState, type AssignAgent, type AssignGroup, type Managed, type Proposal, type TicketChanges, type TicketDetail, type TicketEvent, type TicketFile, type TicketStatus } from "../../../shared/types.ts";
 import { api, imageProblem, useApi } from "../api.ts";
-import { ago, full, size, today } from "../format.ts";
+import { ago, full, size } from "../format.ts";
 import { askAssistant, go } from "../nav.ts";
 import { LiveProposal, ProposalCard } from "../Proposal.tsx";
 import { ActionButton, Banner, Button, Dialog, errText, Field, Loading, PriorityTag, Segmented, StatusPill, useToast } from "../ui.tsx";
-import { LogForm } from "./LogForm.tsx";
+import { TicketLogForm } from "./LogForm.tsx";
 import { Deadline, ManagedDays } from "./Tickets.tsx";
 
 type Shown = "todo" | "publicas" | "internas";
@@ -129,7 +129,7 @@ export function TicketPanel({ id, state, onClose }: { id: number; state: AppStat
   const followed = following.data?.includes(id) ?? false;
   const [review, setReview] = useState<number | null>(null);
   const [shown, setShown] = useState<Shown>("todo");
-  const [log, setLog] = useState<LogInput | null>(null);
+  const [logging, setLogging] = useState(false);
   const waiting = (open ?? []).filter((p) => p.ticketId === id && p.id !== review);
   const t = d?.ticket;
   const comments = d?.comments ?? [];
@@ -198,20 +198,7 @@ export function TicketPanel({ id, state, onClose }: { id: number; state: AppStat
               </Button>
               <Button
                 icon={<BookPlus />}
-                onClick={() =>
-                  setLog({
-                    ticketId: id,
-                    sprint: state.settings.sprint,
-                    area: state.settings.area,
-                    responsable: state.zendesk.user?.name ?? "",
-                    requerimiento: t.subject,
-                    observacion: "",
-                    estado: t.status === "solved" ? "RESUELTO – POR NOTIFICAR" : "EN CURSO",
-                    fechaGestion: today(),
-                    fechaInicio: new Date(t.createdAt).toLocaleDateString("sv-SE"),
-                    fechaFin: t.status === "solved" ? today() : "",
-                  })
-                }
+                onClick={() => setLogging(true)}
               >
                 Registrar en bitácora
               </Button>
@@ -302,7 +289,7 @@ export function TicketPanel({ id, state, onClose }: { id: number; state: AppStat
           </div>
         </Dialog>
       )}
-      {log && <LogForm value={log} onClose={() => setLog(null)} />}
+      {logging && <TicketLogForm ticketId={id} onClose={() => setLogging(false)} />}
     </Dialog>
   );
 }

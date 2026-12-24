@@ -84,14 +84,14 @@ export async function createApp(config: Config, options: AppOptions = {}) {
   const bus = createBus();
   const notices = createNotices(db, bus);
   const connection = createConnection({ config, db, secrets, bus, notices, onConnected: () => void sync.run(), loginArgs: options.loginArgs });
-  const sync = createSync({ db, bus, notices, connection, onPulled: () => managed.fill(db.tickets(), { any: true }) });
-  const managed = createManaged({ db, bus, connection });
+  const sync = createSync({ db, bus, notices, connection, onPulled: () => managed.refresh(), onGone: (old, now) => (now ? managed.fill([now], { any: true, first: true }) : managed.lost(old)) });
   const logbook = createLogbook(db);
+  const managed = createManaged({ db, bus, connection, logged: (since) => logbook.list().filter((e) => e.fechaGestion >= since).map((e) => e.ticketId) });
   const proposals = createProposals({ db, bus, notices, connection, logbook });
   const drive = createDrive({ config, db, secrets, bus, notices, logbook, openUrl: options.openUrl });
   const importer = createImporter({ config, db, secrets, bus, logbook, drive, loginArgs: options.loginArgs });
   const ai = createAi(db, secrets);
-  const feed = createFeed({ db, connection, logbook, ai });
+  const feed = createFeed({ db, connection, logbook, ai, managed });
   const following = createFollowing({ db, bus, connection });
   const tools = createTools({ db, connection, proposals, notices, logbook, drive });
   const assistant = createAssistant({ db, sealer, ai, tools, proposals, connection, bus });
@@ -224,6 +224,7 @@ export async function createApp(config: Config, options: AppOptions = {}) {
   app.post("/api/sincronizar", async () => {
     connection.user();
     await sync.run();
+    managed.refresh(true);
     return sync.status();
   });
 
@@ -244,6 +245,8 @@ export async function createApp(config: Config, options: AppOptions = {}) {
   app.get("/api/tickets", async () => db.tickets());
   // Cuándo entró y salió cada ticket del grupo. Lo que falte se lee aparte, sin demorar las listas.
   app.get("/api/gestion", async () => managed.list());
+  // Devueltos hace poco: ya no están entre los que se siguen, pero son parte de la gestión de esos días.
+  app.get("/api/tickets/devueltos", async () => managed.returned());
   // A quién se le puede pasar un ticket.
   app.get("/api/zendesk/grupos", async () => {
     connection.user();
@@ -292,7 +295,7 @@ export async function createApp(config: Config, options: AppOptions = {}) {
   app.get<{ Params: { id: string } }>("/api/tickets/:id", async (req) => {
     const id = parse(zId, req.params.id);
     const d = await zendesk(() => connection.client.detail(connection.user(), id, ALL_COMMENT_PAGES));
-    managed.fill([d.ticket], { first: true });
+    managed.fill([d.ticket], { any: true, first: true });
     return d;
   });
   // Aparte del ticket: si el historial o una imagen fallan, la conversación se ve igual y la conexión no se da por caída.
@@ -330,7 +333,13 @@ export async function createApp(config: Config, options: AppOptions = {}) {
   app.put<{ Params: { id: string } }>("/api/propuestas/:id", async (req) =>
     proposals.editComment(parse(zId, req.params.id), parse(z.object({ body: z.string().trim().min(1).max(60_000), public: z.boolean() }), req.body)),
   );
-  app.post<{ Params: { id: string } }>("/api/propuestas/:id/aprobar", async (req) => proposals.approve(parse(zId, req.params.id), parse(z.object({ hash: z.string().length(64) }), req.body).hash));
+  app.post<{ Params: { id: string } }>("/api/propuestas/:id/aprobar", async (req) => {
+    const p = await proposals.approve(parse(zId, req.params.id), parse(z.object({ hash: z.string().length(64) }), req.body).hash);
+    // Si se acaba de devolver o resolver, el tablero del día lo muestra sin esperar la próxima revisión.
+    const t = p.kind === "ticket" && p.status === "aplicada" && db.ticket(p.ticketId);
+    if (t) managed.fill([t], { any: true, first: true });
+    return p;
+  });
   app.post<{ Params: { id: string } }>("/api/propuestas/:id/rechazar", async (req) => proposals.reject(parse(zId, req.params.id)));
   app.post<{ Params: { id: string } }>("/api/propuestas/:id/verificar", async (req) => proposals.verify(parse(zId, req.params.id)));
 
@@ -351,6 +360,11 @@ export async function createApp(config: Config, options: AppOptions = {}) {
     const ids = [...new Set(logbook.list().map((e) => e.ticketId))].slice(0, MAX_LOG_TICKETS);
     if (ids.length) managed.fill(await extra(() => connection.client.ticketsById(user, ids)), { any: true, first: true });
     return true;
+  });
+  // Lo que se registraría de un ticket. Lee Zendesk y la bitácora; no guarda nada.
+  app.get<{ Params: { id: string } }>("/api/bitacora/ticket/:id", async (req) => {
+    const id = parse(zId, req.params.id);
+    return zendesk(() => feed.forTicket(id));
   });
   app.post("/api/bitacora", async (req) => {
     const e = logbook.add(parse(zLog, req.body));
@@ -402,9 +416,11 @@ export async function createApp(config: Config, options: AppOptions = {}) {
     return feed.write(b.ticketId, b.day);
   });
   app.post("/api/bitacora/alimentar/guardar", async (req) => {
-    const saved = feed.save(parse(z.object({ entries: z.array(zLog).min(1).max(300) }), req.body).entries);
+    const zUpdate = z.object({ id: zId, entry: zLog });
+    const b = parse(z.object({ entries: z.array(zLog).max(300), updates: z.array(zUpdate).max(300).default([]) }).refine((x) => x.entries.length + x.updates.length > 0, "No hay nada que guardar."), req.body);
+    const done = feed.save(b.entries, b.updates);
     logChanged();
-    return { saved };
+    return done;
   });
   app.post("/api/bitacora/alimentar/hoja", async (req) => importer.compare(parse(z.object({ verify: z.boolean().default(false) }), req.body).verify));
   app.post("/api/bitacora/alimentar/filas", async (req) => {

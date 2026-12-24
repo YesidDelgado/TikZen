@@ -8,6 +8,9 @@ Las versiones siguen el formato *mayor.menor.arreglo*.
 - **Imágenes del ticket:** se reconocen aunque Zendesk las entregue como archivo genérico o con la dirección de otra marca, y se abren en grande. Si una no carga, dice por qué.
 - **Tema oscuro:** los bloques se distinguen del fondo, la opción elegida resalta y las notas internas vuelven a verse en naranja.
 - **Tablero por día:** en Zendesk puedes elegir un día y ver qué tickets estaban en gestión, cuáles llegaron y cuáles se resolvieron.
+- **Devueltos en el tablero:** al elegir un día también salen los tickets que se devolvieron, aunque ya los tenga otro grupo.
+- **Registrar desde el ticket:** el registro se abre lleno. Si el ticket ya está en la bitácora ese día, se actualiza en vez de crear otro; si es de otro día, avisa y deja elegir. Las propuestas de la IA hacen lo mismo.
+- **Alimentar base:** reconoce los tickets devueltos sin comentario y pone al día los registros que quedaron atrás. Al comparar con tu hoja, dice qué filas tienen datos distintos.
 - **Repositorio más ordenado:** el servidor MCP pasó a `server/mcp/` y los datos ficticios a `scripts/demo/`. Hay configuración de MCP para VS Code, revisión de claves antes de cada commit, pruebas automáticas en GitHub y un aviso claro si falta actualizar Node.js.
 - **Mensajes de chat:** los tickets que llegan por mensajería ya muestran la conversación pública, no solo la nota interna. Zendesk los guarda aparte de los comentarios. La IA también los lee al resumir o proponer. El ticket se abre siempre en "Ver todo".
 - **Nombre y logo nuevos:** DOCUM ahora se llama **TikZen**, con logo para modo claro y oscuro. Tus datos, conexiones y preferencias siguen igual.

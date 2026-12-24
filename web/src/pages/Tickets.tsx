@@ -2,7 +2,7 @@ import { Bookmark, Columns3, ExternalLink, Eye, Rows3, Search, User, Users } fro
 import { useMemo, useState, type ReactNode } from "react";
 import { isOpen, solvedOn } from "../../../shared/metrics.ts";
 import { PRIORITY_LABEL, STATUS_ORDER, type AppState, type Managed, type Priority, type Ticket, type TicketScope } from "../../../shared/types.ts";
-import { daysOn, managedDays } from "../../../shared/workdays.ts";
+import { daysOn, managedDays, returnedOn } from "../../../shared/workdays.ts";
 import { api, useApi } from "../api.ts";
 import { ago, full } from "../format.ts";
 import { go } from "../nav.ts";
@@ -64,9 +64,10 @@ function Card({ t, who, managed }: { t: Ticket; who: boolean; managed: Managed |
 /** Con `day`, los días en gestión son los que el ticket llevaba ese día. */
 export function Table({ list, who = false, day = "" }: { list: Ticket[]; who?: boolean; day?: string }) {
   const managed = useApi<Managed>("/api/gestion", "gestion").data;
+  const returned = (t: Ticket) => Boolean(day) && returnedOn(managed?.[t.id] ?? [], day);
   const daysCell = (t: Ticket) => {
     if (!day) return managedDays(t, managed) === null ? "—" : <ManagedDays ticket={t} all={managed} />;
-    const days = daysOn(managed?.[t.id], day);
+    const days = daysOn(managed?.[t.id], day, returned(t));
     return days === null ? "—" : <DaysCount days={days} title="Días hábiles que llevaba ese día" />;
   };
   return (
@@ -97,7 +98,12 @@ export function Table({ list, who = false, day = "" }: { list: Ticket[]; who?: b
               <td>{t.requester}</td>
               {who && <td>{holder(t)}</td>}
               <td>
-                <StatusPill ticket={t} />
+                <StatusPill ticket={t} />{" "}
+                {returned(t) && (
+                  <span className="pill st-new" title={"Ese día salió de tu grupo" + (t.group ? ". Hoy está en " + t.group : "")}>
+                    Devuelto
+                  </span>
+                )}
               </td>
               <td>{t.priority ? PRIORITY_LABEL[t.priority] : "—"}</td>
               <td className="num">{daysCell(t)}</td>

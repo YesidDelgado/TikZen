@@ -14,7 +14,7 @@ import type { Db, Secrets } from "./db.ts";
 import { AppError } from "./errors.ts";
 import type { Drive } from "./google/drive.ts";
 import { downloadWithWindow, openForPaste, type PasteWindow } from "./google/sheet-window.ts";
-import { checkLogInput, LOG_LIMITS, LOG_TITLES, oneLine, planImport, type Logbook } from "./logbook.ts";
+import { checkLogInput, LOG_LIMITS, LOG_TITLES, oneLine, planImport, type Logbook, type LogPlan } from "./logbook.ts";
 
 export const MAX_FILE = 8_000_000;
 const MAX_ROWS = 10_000;
@@ -306,6 +306,8 @@ export function createImporter(deps: { config: Config; db: Db; secrets: Secrets;
     return { tables, table: tables.find((t) => t.name === wanted) ?? tables[0] };
   }
 
+  const changesOf = (plan: LogPlan) => plan.change.map((c) => ({ ticketId: c.entry.ticketId, fechaGestion: c.entry.fechaGestion, fields: c.fields.map((k) => ({ label: LOG_TITLES[k], before: String(c.entry[k]), after: String(c.value[k]) })) }));
+
   async function preview(data: Buffer, name: string, wanted: string | null, ref: Ref | null): Promise<ImportPreview> {
     const { tables, table } = await openTable(data, name, wanted);
     const { rows, problems, total } = readRows(table, table.header, table.columns);
@@ -321,7 +323,7 @@ export function createImporter(deps: { config: Config; db: Db; secrets: Secrets;
       same: plan.same,
       add: plan.add.length,
       sample: plan.add.slice(0, 5),
-      change: plan.change.map((c) => ({ ticketId: c.entry.ticketId, fechaGestion: c.entry.fechaGestion, fields: c.fields.map((k) => ({ label: LOG_TITLES[k], before: String(c.entry[k]), after: String(c.value[k]) })) })),
+      change: changesOf(plan),
       problems,
     };
   }
@@ -378,6 +380,7 @@ export function createImporter(deps: { config: Config; db: Db; secrets: Secrets;
         sheet: table.name,
         missing: (plan.add as LogEntry[]).map((e) => ({ ...e, old: e.fechaGestion < newest })),
         different: plan.change.length,
+        changes: changesOf(plan),
         direct: ref.tab?.name === table.name,
         altered: before ? [...before.add, ...before.change.map((c) => c.value)].map((e) => ({ ticketId: e.ticketId, fechaGestion: e.fechaGestion })) : [],
         problems: problems.filter((p) => p.skipped).map(({ row, text }) => ({ row, text })),

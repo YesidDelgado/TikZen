@@ -13,7 +13,7 @@ const MAX_COMMENT_CHECKS = 20;
 /** Lo que puede tardar la búsqueda de Zendesk en mostrar un cambio. */
 const INDEX_LAG_MS = 15 * 60_000;
 
-export function createSync(deps: { db: Db; bus: Bus; notices: Notices; connection: Connection; onPulled(): void }) {
+export function createSync(deps: { db: Db; bus: Bus; notices: Notices; connection: Connection; onPulled(): void; /** Dejó de seguirse. `now` nulo: Zendesk ya no deja verlo. */ onGone(old: Ticket, now: Ticket | null): void }) {
   const { db, bus, notices, connection } = deps;
   let running: Promise<void> | null = null;
   let timer: NodeJS.Timeout | null = null;
@@ -98,9 +98,11 @@ export function createSync(deps: { db: Db; bus: Bus; notices: Notices; connectio
         db.removeTicket(old.id);
         continue;
       }
+      let denied = false;
       const now = await z.getTicket(me, old.id).catch((e: unknown) => {
-        if (e instanceof ZendeskError && (e.kind === "no-existe" || e.kind === "permiso")) return null;
-        throw e;
+        if (!(e instanceof ZendeskError) || (e.kind !== "no-existe" && e.kind !== "permiso")) throw e;
+        denied = e.kind === "permiso";
+        return null;
       });
       const mine = wanted.kind !== "mios" || me.role === "end-user" || now?.assigneeId === me.id;
       if (now && isActive(now) && mine && now.assigneeId === old.assigneeId && wanted.kind !== "vista" && Date.now() - Date.parse(now.updatedAt) < INDEX_LAG_MS) {
@@ -108,6 +110,7 @@ export function createSync(deps: { db: Db; bus: Bus; notices: Notices; connectio
         continue;
       }
       db.removeTicket(old.id);
+      if (now || denied) deps.onGone(old, now);
       if (now && isActive(now) && old.assigneeId === me.id && now.assigneeId !== me.id) {
         notices.add({ kind: "reasignado", title: "#" + old.id + " ya no está asignado a ti", body: old.subject, ticketId: old.id, dedupe: "reasignado:" + old.id + ":" + now.updatedAt });
       }

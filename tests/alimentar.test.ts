@@ -40,7 +40,7 @@ test("propone lo que hice en Zendesk sin guardar nada ni tocar los tickets", asy
   const entries = r.drafts.map((d) => ({ ...d.entry, estado: d.entry.estado || "EN CURSO" }));
   assert.equal((await w.api("POST", "/api/bitacora/alimentar/guardar", { entries: [entries[0], { ...entries[1], estado: "" }] })).status, 400);
   assert.equal((await w.api("GET", "/api/bitacora")).body.length, 1, "todo o nada");
-  assert.deepEqual((await w.api("POST", "/api/bitacora/alimentar/guardar", { entries })).body, { saved: 4 });
+  assert.deepEqual((await w.api("POST", "/api/bitacora/alimentar/guardar", { entries })).body, { saved: 4, updated: 0 });
   assert.equal((await w.api("POST", "/api/bitacora/alimentar/guardar", { entries })).status, 409, "no se duplica");
   assert.equal(((await find(w)).body as FeedResult).drafts.length, 0);
   assert.equal(w.zendesk.state.writes.length, 0);

@@ -3,7 +3,7 @@
  * se aplica cuando la persona aprueba exactamente lo que vio: la aprobación lleva la huella de la vista previa.
  */
 import { createHash } from "node:crypto";
-import { STATUS_LABEL, statusesFor, type LogInput, type PreviewLine, type Proposal, type ProposalSource, type ProposalStatus, type StatusOption, type Ticket, type TicketChanges } from "../shared/types.ts";
+import { STATUS_LABEL, statusesFor, type LogEntry, type LogInput, type PreviewLine, type Proposal, type ProposalSource, type ProposalStatus, type StatusOption, type Ticket, type TicketChanges } from "../shared/types.ts";
 import type { Bus } from "./bus.ts";
 import type { Connection } from "./connection.ts";
 import type { Db } from "./db.ts";
@@ -12,7 +12,8 @@ import { checkLogInput, type Logbook } from "./logbook.ts";
 import type { Notices } from "./notices.ts";
 import { ZendeskError } from "./zendesk/client.ts";
 
-type Before = { ticket: Ticket | null; lastCommentId: number };
+/** `log`: registro de la bitácora que se actualizaría. */
+type Before = { ticket: Ticket | null; lastCommentId: number; log?: LogEntry };
 type Snapshot = Before & { ticket: Ticket };
 type Row = { proposal: Proposal; before: Before };
 
@@ -93,8 +94,8 @@ function titleOf(c: TicketChanges): string {
   return "Cambiar etiquetas";
 }
 
-function previewLog(e: LogInput): PreviewLine[] {
-  const rows: [string, string][] = [
+function previewLog(e: LogInput, old?: LogInput): PreviewLine[] {
+  const rows = (e: LogInput): [string, string][] => [
     ["Fecha de gestión", e.fechaGestion],
     ["Sprint", e.sprint],
     ["Inicio y fin", [e.fechaInicio, e.fechaFin].filter(Boolean).join(" a ")],
@@ -102,7 +103,8 @@ function previewLog(e: LogInput): PreviewLine[] {
     ["Observación", e.observacion],
     ["Estado", e.estado],
   ];
-  return rows.filter(([, v]) => v).map(([label, after]) => ({ label, before: null, after }));
+  const before = old && new Map(rows(old));
+  return rows(e).filter(([label, v]) => v && (!before || label === "Fecha de gestión" || before.get(label) !== v)).map(([label, after]) => ({ label, before: before?.get(label) === after ? null : before?.get(label) || null, after }));
 }
 
 const DECISION: Partial<Record<ProposalStatus, string>> = { aplicada: "Aprobó y se aplicó", rechazada: "Rechazó", fallida: "Aprobó, pero falló", incierta: "Aprobó, por verificar" };
@@ -238,11 +240,17 @@ export function createProposals(deps: { db: Db; bus: Bus; notices: Notices; conn
     },
 
     proposeLog(p: { entry: LogInput; reason?: string; source: ProposalSource; conversationId?: number | null }): Proposal {
-      const entry = checkLogInput(p.entry);
+      const wanted = checkLogInput(p.entry);
+      // Si ya hay registro de ese día se actualiza: conserva lo que la propuesta no trae.
+      const log = logbook.sameDay(wanted);
+      const { id: _id, ...old } = log ?? { id: 0, ...wanted };
+      const pick = (k: "requerimiento" | "observacion" | "estado" | "fechaInicio" | "fechaFin") => wanted[k] || old[k];
+      const entry = log ? checkLogInput({ ...old, requerimiento: pick("requerimiento"), observacion: pick("observacion"), estado: pick("estado"), fechaInicio: pick("fechaInicio"), fechaFin: pick("fechaFin") }) : wanted;
+      if (log && JSON.stringify(previewLog(entry)) === JSON.stringify(previewLog(old))) throw new AppError("La bitácora ya tiene ese registro, igual.");
       const subject = entry.requerimiento || db.ticket(entry.ticketId)?.subject || "Ticket #" + entry.ticketId;
       return insert(
-        { kind: "bitacora", ticketId: entry.ticketId, subject, title: "Registrar en la bitácora", reason: p.reason ?? "", source: p.source, conversationId: p.conversationId ?? null, changes: entry, preview: previewLog(entry) },
-        { ticket: null, lastCommentId: 0 },
+        { kind: "bitacora", ticketId: entry.ticketId, subject, title: log ? "Actualizar el registro de la bitácora" : "Registrar en la bitácora", reason: p.reason ?? "", source: p.source, conversationId: p.conversationId ?? null, changes: entry, preview: previewLog(entry, log && old) },
+        { ticket: null, lastCommentId: 0, ...(log ? { log } : {}) },
       );
     },
 
@@ -270,9 +278,17 @@ export function createProposals(deps: { db: Db; bus: Bus; notices: Notices; conn
       if (!claimed.changes) throw new AppError("Esa propuesta ya se decidió.", 409);
       changed();
       if (proposal.kind === "bitacora") {
-        logbook.add(proposal.changes as LogInput);
+        const entry = proposal.changes as LogInput;
+        const now = before.log ? logbook.list().find((e) => e.id === before.log!.id) : logbook.sameDay(entry);
+        if (JSON.stringify(now) !== JSON.stringify(before.log)) return finish(id, "fallida", "La bitácora cambió desde que se preparó esto. Pídelo otra vez para no pisar ni repetir un registro.");
+        try {
+          if (before.log) logbook.update(before.log.id, entry);
+          else logbook.add(entry);
+        } catch (e) {
+          return finish(id, "fallida", errorText(e));
+        }
         bus.emit({ type: "cambio", what: "bitacora" });
-        return finish(id, "aplicada", "Registrado en la bitácora.");
+        return finish(id, "aplicada", before.log ? "Registro actualizado en la bitácora." : "Registrado en la bitácora.");
       }
       const changes = proposal.changes as TicketChanges;
       const conflict = async () => {

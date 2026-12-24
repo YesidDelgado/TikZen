@@ -6,6 +6,7 @@ import type { Bus } from "./bus.ts";
 import { checkZendeskUrl, type Config } from "./config.ts";
 import type { Db, Secrets } from "./db.ts";
 import { AppError, errorText } from "./errors.ts";
+import { forgetReturned } from "./managed.ts";
 import type { Notices } from "./notices.ts";
 import { createZendesk, ZendeskError, type Me } from "./zendesk/client.ts";
 import { loginWithWindow } from "./zendesk/login.ts";
@@ -66,6 +67,7 @@ export function createConnection(deps: { config: Config; db: Db; secrets: Secret
     db.setSetting("zendesk.url", next.baseUrl);
     if (other) {
       db.clearTickets();
+      forgetReturned(db);
       db.setSetting("sync.primera", null);
     }
     notices.forget("sesion-vencida");
@@ -181,6 +183,7 @@ export function createConnection(deps: { config: Config; db: Db; secrets: Secret
       db.setSetting("zendesk.usuario", null);
       db.setSetting("sync.primera", null);
       db.clearTickets();
+      forgetReturned(db);
       await rm(path.join(config.dataDir, "navegador"), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => undefined);
       db.audit("yo", "Desconectó Zendesk", "Se borraron la sesión, el perfil del navegador y los tickets guardados");
       changed();

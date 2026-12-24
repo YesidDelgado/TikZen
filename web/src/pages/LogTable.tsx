@@ -5,14 +5,13 @@ import { byRecent, countBy, filterLog, logTone, NO_FILTER, type LogField, type L
 import type { LogEntry, LogInput, Managed } from "../../../shared/types.ts";
 import { loggedDays } from "../../../shared/workdays.ts";
 import { api, useApi } from "../api.ts";
+import { logDate } from "../format.ts";
 import { go } from "../nav.ts";
 import { ActionButton, Button, Dialog } from "../ui.tsx";
 import { LogForm } from "./LogForm.tsx";
 import { DaysCount } from "./Tickets.tsx";
 
 const PAGE = 25;
-const DATE = new Intl.DateTimeFormat("es-CO", { day: "numeric", month: "short", year: "numeric" });
-export const logDate = (day: string) => (day ? DATE.format(new Date(day + "T12:00:00")).replaceAll(" de ", " ") : "—");
 
 const TONE_CLASS: Record<LogTone, string> = { resuelto: "st-solved", devuelto: "st-new", espera: "st-pending", pendiente: "st-hold", curso: "st-open" };
 const LogPill = ({ estado }: { estado: string }) => <span className={"pill log-pill " + TONE_CLASS[logTone(estado)]}>{estado}</span>;

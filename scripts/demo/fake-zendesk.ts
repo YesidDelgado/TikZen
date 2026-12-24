@@ -110,6 +110,8 @@ export async function startFakeZendesk(options: { now?: number; empty?: boolean;
     groups: [21],
     /** Tickets cuyo historial no se puede leer. */
     lockedAudits: [] as number[],
+    /** Tickets que la persona ya no puede ver: están en un grupo sin acceso. */
+    hidden: [] as number[],
     /** El registro de conversación responde, no existe en la cuenta o está prohibido. */
     conversationLog: 200 as 200 | 403 | 404,
     writes: [] as { id: number; body: Record<string, unknown> }[],
@@ -210,6 +212,18 @@ export async function startFakeZendesk(options: { now?: number; empty?: boolean;
     add({ id: 90048, subject: "Permiso para otra dependencia", assignee_id: 2, group_id: 22, requester_id: 13, created_at: ago(24 * 8), updated_at: ago(24 * 6), tags: ["accesos"], changes: [
       { id: 6031, author_id: 1, created_at: ago(24 * 6), events: [{ type: "Change", field_name: "group_id", previous_value: "21", value: "22" }] },
     ] }, [[13, "Necesitamos el permiso para la otra dependencia.", 24 * 8]]);
+    // Hoy: uno que se devolvió sin escribir nada, uno que se devolvió con nota y uno resuelto.
+    const away = { type: "Change", field_name: "group_id", previous_value: "21", value: "22" };
+    const loose = { type: "Change", field_name: "assignee_id", previous_value: "1", value: null };
+    add({ id: 90116, subject: "Cambio de clave de un usuario externo", assignee_id: null, group_id: 22, requester_id: 12, created_at: ago(24 * 2), updated_at: ago(0.3), tags: ["accesos"], changes: [{ id: 6041, author_id: 1, created_at: ago(0.3), events: [away, loose] }] }, [[12, "Necesito cambiar la clave de un usuario externo.", 24 * 2]]);
+    add({ id: 90117, subject: "Permiso de consulta para la mesa de entrada", assignee_id: null, group_id: 22, requester_id: 13, created_at: ago(24 * 3), updated_at: ago(0.2), tags: ["accesos"], changes: [{ id: 6042, author_id: 1, created_at: ago(0.2), events: [away, loose] }] }, [
+      [13, "La mesa de entrada no puede consultar los expedientes.", 24 * 3],
+      [1, "Los permisos los asigna Soporte. Lo paso a ese grupo.", 0.2, false],
+    ]);
+    add({ id: 90118, subject: "Anexo que no abre en el visor", status: "solved", requester_id: 11, created_at: ago(24 * 2), updated_at: ago(0.4), tags: ["expedientes"] }, [
+      [11, "El anexo del expediente no abre en el visor.", 24 * 2],
+      [1, "Se convirtió el anexo a PDF y ya abre.", 0.4],
+    ]);
     // Imágenes: una normal, una que llega como archivo genérico y una que no se puede traer.
     add({ id: 90114, subject: "Pantalla en blanco al consultar un expediente", requester_id: 11, created_at: ago(4), updated_at: ago(2), tags: ["expedientes"] }, [
       [11, "Al abrir el expediente la pantalla queda en blanco. Adjunto lo que veo.", 4, true, ["pegada-image.png"]],
@@ -306,6 +320,9 @@ export async function startFakeZendesk(options: { now?: number; empty?: boolean;
     }
     if (req.method === "PUT" && byCookie && req.headers["x-csrf-token"] !== state.csrf) return send(res, 403, { error: "Forbidden" });
 
+    const asked = /^\/api\/v2\/(?:tickets|requests)\/(\d+)/.exec(p);
+    if (asked && state.hidden.includes(Number(asked[1]))) return send(res, 403, { error: "Forbidden" });
+
     const audits = /^\/api\/v2\/tickets\/(\d+)\/audits$/.exec(p);
     if (audits) {
       const t = tickets.get(Number(audits[1]));
@@ -387,7 +404,7 @@ export async function startFakeZendesk(options: { now?: number; empty?: boolean;
       }
       return send(res, 200, { [wrap]: publicTicket(t), ...side }, extra);
     }
-    const all = [...tickets.values()].sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+    const all = [...tickets.values()].filter((t) => !state.hidden.includes(t.id)).sort((a, b) => b.updated_at.localeCompare(a.updated_at));
     if (p === "/api/v2/search") {
       const q = url.searchParams.get("query") ?? "";
       const words = q.split(/\s+/).filter((w) => w && !/[:<>]/.test(w));

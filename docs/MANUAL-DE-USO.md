@@ -23,7 +23,7 @@ Al abrir un ticket:
 - **Responder:** elige **Respuesta pública** o **Nota interna** antes de escribir.
 - **Enviar como / Otro estado:** los estados son los de tu cuenta y los que permite el formulario del ticket.
 - **Asignar a grupo / Agente:** para asignar o devolver, elige el grupo y, si quieres, el agente. Sin agente, el ticket queda para que lo tome el grupo.
-- **Registrar en bitácora:** abre el registro con los datos del ticket ya puestos.
+- **Registrar en bitácora:** abre el registro ya lleno con lo que dicen Zendesk y tu bitácora. En uno resuelto o devuelto pone ese día, el estado y tu nota. Si el ticket ya tiene registro de ese día, actualiza ese y te dice qué cambia. Si es de otro día, prepara el nuevo con los mismos datos y te deja actualizar el anterior.
 - **Seguir:** lo deja en la vista **Siguiendo**, sea de quien sea y aunque cambie de grupo o se resuelva, hasta que pulses **Dejar de seguir**. Es una marca de tu equipo: no cambia el ticket ni avisa a nadie en Zendesk.
 
 **Días en gestión:** cada ticket muestra cuántos días hábiles lleva en tu grupo. Sale en Tickets, en la Bitácora y en las dos fuentes del Tablero.
@@ -58,7 +58,7 @@ Funciona con Claude, ChatGPT, Gemini, DeepSeek, Mistral, Grok, Groq, OpenRouter,
 
 Es tu registro de gestión: qué hiciste en cada ticket y cada día.
 
-- **Registrar:** agrega un registro a mano.
+- **Registrar:** agrega un registro a mano. Al escribir el número puedes pulsar **Llenar con los datos del ticket**. Un ticket tiene un solo registro por día: si ya existe, te ofrece abrirlo.
 - **Filtros:** por ticket o texto, sprint, estado y fechas. El recuadro dice cuántos registros ves y por qué filtros. Siguen puestos al abrir un ticket y volver.
 - **Exportar:** descarga en CSV lo que estás viendo.
 - **Importar:** elige un archivo .xlsx o .csv, o pega el enlace de una hoja de Google. Hacen falta las columnas `# Ticket`, `Fecha gestión` y `Estado`. Antes de guardar ves qué es nuevo, qué cambia y qué se omite. Repetirlo no duplica ni borra.
@@ -69,17 +69,17 @@ La hoja de Google no tiene que ser pública. **Entrar con Google** abre una vent
 
 Te ayuda a completar tu bitácora y tu hoja, siempre por pasos:
 
-1. Busca en Zendesk los días en que comentaste o cambiaste el estado de un ticket y que aún no están en la bitácora. Solo lee.
+1. Busca en Zendesk los días en que comentaste, cambiaste el estado o devolviste un ticket y que faltan en la bitácora. También los que registraste y ese mismo día se resolvieron o devolvieron: esos se actualizan, no se repiten. Solo lee.
 2. Muestra un borrador por ticket y día para corregir o descartar. **Redactar con IA** es opcional y envía solo la conversación de ese ticket.
 3. Guarda en la bitácora lo que apruebas.
-4. Compara con tu hoja y prepara las filas que faltan. Las deja copiadas y abre la hoja en la celda exacta: ahí pulsas Ctrl + V. TikZen no escribe en tu hoja.
+4. Compara con tu hoja y prepara las filas que faltan. Las deja copiadas y abre la hoja en la celda exacta: ahí pulsas Ctrl + V. TikZen no escribe en tu hoja: si una fila que ya existe dice algo distinto, te muestra cuál para que la corrijas tú.
 5. **Comprobar** vuelve a leer la hoja y confirma que las filas llegaron.
 
 ## Tablero
 
 Tiene dos fuentes, **Zendesk** y **Bitácora**. Los filtros valen para todos los gráficos de la bitácora, y puedes pulsar una barra para filtrar por ella.
 
-En **Zendesk**, elige un **Día** (hasta 59 días atrás) para ver qué tickets estaban en gestión, cuáles llegaron, cuáles se resolvieron y cuántos días llevaba cada uno. El estado que muestra es el de hoy. Los que ya tiene otra persona o grupo no aparecen: esos búscalos en la bitácora.
+En **Zendesk**, elige un **Día** (hasta 59 días atrás) para ver qué tickets estaban en gestión, cuáles llegaron, cuáles se resolvieron, cuáles se devolvieron y cuántos días llevaba cada uno. El estado que muestra es el de hoy. Los devueltos aparecen aunque ya los tenga otro grupo. Si uno se devolvió con TikZen cerrado, lo encuentra cuando lo comentaste o está en tu bitácora. Los que pasaron a otra persona de tu mismo grupo no aparecen.
 
 ![Tablero de tickets con datos ficticios](assets/tablero.png)
 

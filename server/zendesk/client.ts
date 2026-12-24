@@ -18,7 +18,7 @@ export class ZendeskError extends Error {
 export type Me = { id: number; name: string; email: string; role: "end-user" | "agent" | "admin" };
 export type Scope = { kind: "mios" } | { kind: "grupos" } | { kind: "vista"; id: number };
 export type View = { id: number; title: string };
-export type TicketHistory = { mine: { at: string; note: string }[]; statuses: { at: string; label: string; category: TicketStatus }[] };
+export type TicketHistory = { mine: { at: string; note: string }[]; statuses: { at: string; label: string; category: TicketStatus }[]; stays: Stay[] };
 
 type Raw = Record<string, unknown>;
 type Names = { users: Map<number, string>; groups: Map<number, string>; organizations: Map<number, string> };
@@ -640,18 +640,20 @@ export function createZendesk(deps: ZendeskDeps) {
   }
 
   /** Tickets donde la persona pudo trabajar desde un día, aunque hoy los tenga alguien más. */
-  async function workedTickets(m: Me, since: string): Promise<Ticket[]> {
+  async function workedTickets(m: Me, since: string, by = ["assignee:", "commenter:"]): Promise<Ticket[]> {
     if (!isAgent(m)) throw new ZendeskError("permiso", "Hace falta una cuenta de agente para revisar tu gestión.");
     const found = new Map<number, Ticket>();
-    for (const who of ["assignee:", "commenter:"]) for (const t of await searchPages("type:ticket updated>=" + since + " " + who + m.id, 3)) found.set(t.id, t);
+    for (const who of by) for (const t of await searchPages("type:ticket updated>=" + since + " " + who + m.id, 3)) found.set(t.id, t);
     return [...found.values()];
   }
 
-  /** Historial de un ticket: qué hizo la persona y en qué estado quedó después de cada cambio. */
-  async function history(m: Me, id: number): Promise<TicketHistory> {
-    const out: TicketHistory = { mine: [], statuses: [] };
+  /** Historial de un ticket: qué hizo la persona, en qué estado quedó tras cada cambio y sus períodos en los grupos dados. */
+  async function history(m: Me, t: Ticket, groups: Set<number>): Promise<TicketHistory> {
+    const out: TicketHistory = { mine: [], statuses: [], stays: [] };
+    const audits: Raw[] = [];
     for (let page = 1; page <= MAX_COMMENT_PAGES; page++) {
-      const res = await request("GET", "/api/v2/tickets/" + id + "/audits.json?per_page=100&page=" + page);
+      const res = await request("GET", "/api/v2/tickets/" + t.id + "/audits.json?per_page=100&page=" + page);
+      audits.push(...((res.audits as Raw[]) ?? []));
       for (const a of (res.audits as Raw[]) ?? []) {
         const at = str(a.created_at);
         const events = (a.events as Raw[]) ?? [];
@@ -663,9 +665,13 @@ export function createZendesk(deps: ZendeskDeps) {
         if (num(a.author_id) !== m.id) continue;
         const comment = events.find((e) => e.type === "Comment");
         const note = comment ? (str(comment.plain_body) || str(comment.body)).replace(/&nbsp;/g, " ").trim() : "";
-        if (note || status) out.mine.push({ at, note });
+        // Pasar el ticket a otro grupo también es gestión, aunque no se escriba nada.
+        if (note || status || events.some((e) => e.type === "Change" && e.field_name === "group_id")) out.mine.push({ at, note });
       }
-      if (!res.next_page) break;
+      if (!res.next_page) {
+        out.stays = readStays(m, t, groups, audits, true);
+        break;
+      }
     }
     const byDate = (x: { at: string }, y: { at: string }) => x.at.localeCompare(y.at);
     out.mine.sort(byDate);
@@ -673,11 +679,7 @@ export function createZendesk(deps: ZendeskDeps) {
     return out;
   }
 
-  /**
-   * Períodos del ticket en los grupos dados, según su historial. Empieza uno cuando llega al grupo o se reabre, y
-   * termina cuando pasa a otro grupo o se resuelve. El cierre automático de Zendesk, días después, no cuenta.
-   */
-  async function stays(t: Ticket, groups: Set<number>): Promise<Stay[]> {
+  async function stays(m: Me, t: Ticket, groups: Set<number>): Promise<Stay[]> {
     const audits: Raw[] = [];
     let complete = false;
     for (let page = 1; page <= STAY_PAGES && !complete; page++) {
@@ -685,40 +687,57 @@ export function createZendesk(deps: ZendeskDeps) {
       audits.push(...((res.audits as Raw[]) ?? []));
       complete = !res.next_page;
     }
+    return readStays(m, t, groups, audits, complete);
+  }
+
+  /**
+   * Períodos del ticket en los grupos dados, según su historial. Empieza uno cuando llega al grupo o se reabre, y
+   * termina cuando pasa a otro grupo o se resuelve. El cierre automático de Zendesk, días después, no cuenta.
+   */
+  function readStays(m: Me, t: Ticket, groups: Set<number>, audits: Raw[], complete: boolean): Stay[] {
     audits.sort((a, b) => str(a.created_at).localeCompare(str(b.created_at)) || Number(a.id) - Number(b.id));
     const id = (v: unknown) => Number(v) || null;
     const solved = (v: unknown) => v === "solved" || v === "closed";
     // Una regla puede cambiar lo mismo varias veces en un instante: vale cómo quedó.
     const last = (a: Raw, type: string, field: string) => ((a.events as Raw[]) ?? []).findLast((e) => e.type === type && e.field_name === field);
-    const moves = audits.map((a) => last(a, "Change", "group_id"));
-    const created = audits.map((a) => last(a, "Create", "group_id")).find(Boolean);
-    const firstMove = audits.flatMap((a) => (a.events as Raw[]) ?? []).find((e) => e.type === "Change" && e.field_name === "group_id");
-    let group = created ? id(created.value) : firstMove ? id(firstMove.previous_value) : t.groupId;
+    const initial = (field: string, now: number | null) => {
+      const created = audits.map((a) => last(a, "Create", field)).find(Boolean);
+      const changed = audits.flatMap((a) => (a.events as Raw[]) ?? []).find((e) => e.type === "Change" && e.field_name === field);
+      return created ? id(created.value) : changed ? id(changed.previous_value) : now;
+    };
+    let group = initial("group_id", t.groupId);
+    let holder = initial("assignee_id", t.assigneeId);
     let done = audits.some((a) => solved(last(a, "Create", "status")?.value));
 
     const out: Stay[] = [];
     const inside = () => group !== null && groups.has(group) && !done;
     // Con el historial incompleto no se sabe cuándo llegó por primera vez: se cuenta desde el siguiente ingreso.
-    if (group !== null && groups.has(group) && complete) out.push({ groupId: group, from: t.createdAt, to: done ? t.createdAt : null });
+    if (group !== null && groups.has(group) && complete) out.push({ groupId: group, from: t.createdAt, to: done ? t.createdAt : null, ...(done ? { end: "resuelto" as const, mine: holder === m.id } : {}) });
     let open = inside() && complete;
-    audits.forEach((a, i) => {
+    for (const a of audits) {
       const before = group;
+      const had = holder;
       const was = inside();
-      if (moves[i]) group = id(moves[i]!.value);
+      const move = last(a, "Change", "group_id");
+      if (move) group = id(move.value);
+      const handed = last(a, "Change", "assignee_id");
+      if (handed) holder = id(handed.value);
       const status = last(a, "Change", "status");
       const own = known().find((s) => s.id === Number(last(a, "Change", "custom_status_id")?.value));
       if (status) done = solved(status.value);
       else if (own) done = own.category === "solved";
       const at = str(a.created_at);
       if (open && (!inside() || group !== before)) {
-        out.at(-1)!.to = at;
+        // Entre dos grupos de la persona solo es una devolución si ella deja de tenerlo.
+        const away = group !== before && (group === null || !groups.has(group) || (had === m.id && holder !== m.id));
+        Object.assign(out.at(-1)!, { to: at, end: done ? "resuelto" : away ? "devuelto" : "movido", next: group, mine: had === m.id || holder === m.id || num(a.author_id) === m.id } satisfies Partial<Stay>);
         open = false;
       }
       if (inside() && (!was || group !== before)) {
         out.push({ groupId: group!, from: at, to: null });
         open = true;
       }
-    });
+    }
     return out;
   }
 

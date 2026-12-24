@@ -67,8 +67,11 @@ export type Ticket = {
   url: string;
 };
 
-/** Un período seguido en un grupo de la persona, sin resolver. `to` nulo: sigue ahí. */
-export type Stay = { groupId: number; from: string; to: string | null };
+/**
+ * Un período seguido en un grupo de la persona, sin resolver. `to` nulo: sigue ahí. `end` dice cómo terminó: "movido" es
+ * a otro grupo de la misma persona. `next`: a qué grupo pasó. `mine`: la persona lo tenía asignado o hizo ese cambio.
+ */
+export type Stay = { groupId: number; from: string; to: string | null; end?: "resuelto" | "devuelto" | "movido"; next?: number | null; mine?: boolean };
 /** Períodos de cada ticket, del más antiguo al último. Nulo: Zendesk no dejó leer su historial. */
 export type Managed = Record<number, Stay[] | null>;
 
@@ -145,6 +148,17 @@ export type FeedDraft = {
   zendeskStatus: string | null;
   /** El ticket ya estaba en la bitácora: se conserva su requerimiento. */
   known: boolean;
+  /** Registro de ese mismo día que quedó atrás: después el ticket se resolvió o se devolvió. Se actualiza, no se crea otro. */
+  replaces: LogEntry | null;
+};
+/** Registro listo para un ticket, con lo que dicen Zendesk y la bitácora. */
+export type TicketLog = {
+  entry: LogInput;
+  /** Registro que ya existe y se actualiza, como está hoy. Nulo: es uno nuevo. */
+  replaces: LogEntry | null;
+  /** Si es nuevo, el último que ya tenía el ticket, por si la persona prefiere actualizar ese. */
+  last: { entry: LogEntry; value: LogInput } | null;
+  zendeskStatus: string | null;
 };
 export type FeedResult = { since: string; drafts: FeedDraft[]; checked: number; /** Tickets cuyo historial Zendesk no dejó leer. */ unread: number; truncated: boolean; states: string[] };
 /** Diferencia entre la bitácora y la hoja conectada. */
@@ -155,6 +169,8 @@ export type SheetGap = {
   missing: (LogEntry & { old: boolean })[];
   /** Están en ambos lados con datos distintos: TikZen no los toca. */
   different: number;
+  /** Qué dice cada uno: `before` la hoja, `after` TikZen. */
+  changes: { ticketId: number; fechaGestion: string; fields: { label: string; before: string; after: string }[] }[];
   /** Ya se conoce el enlace directo a esa pestaña. */
   direct: boolean;
   /** Registros que estaban en la hoja en la lectura anterior y ya no están iguales. */

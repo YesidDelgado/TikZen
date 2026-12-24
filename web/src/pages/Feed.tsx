@@ -3,10 +3,9 @@ import { AppWindow, ClipboardCopy, ExternalLink, FileSpreadsheet, RefreshCw, Sea
 import { useEffect, useRef, useState } from "react";
 import type { AppState, FeedDraft, FeedResult, LinkedSheet, LogEntry, LogInput, SheetGap, SheetRows } from "../../../shared/types.ts";
 import { api, useApi } from "../api.ts";
-import { today } from "../format.ts";
+import { logDate, today } from "../format.ts";
 import { ActionButton, Banner, Button, Dialog, errText, Field, Loading } from "../ui.tsx";
 import { cancelSheet, SheetWait } from "./Import.tsx";
-import { logDate } from "./LogTable.tsx";
 
 type Row = FeedDraft & { on: boolean };
 const records = (n: number) => n + (n === 1 ? " registro" : " registros");
@@ -18,7 +17,7 @@ export function FeedDialog({ state, entries, onClose }: { state: AppState; entri
   const [since, setSince] = useState(() => (!lastDay || lastDay > today() ? today() : lastDay < dayBefore(30) ? dayBefore(30) : lastDay));
   const [found, setFound] = useState<FeedResult | null>(null);
   const [rows, setRows] = useState<Row[]>([]);
-  const [saved, setSaved] = useState(0);
+  const [done, setDone] = useState<{ saved: number; updated: number } | null>(null);
   const [gap, setGap] = useState<SheetGap | null>(null);
   const [chosen, setChosen] = useState<number[]>([]);
   const [copied, setCopied] = useState<(SheetRows & { ids: number[]; manual: boolean }) | null>(null);
@@ -74,7 +73,7 @@ export function FeedDialog({ state, entries, onClose }: { state: AppState; entri
   };
   const picked = rows.filter((r) => r.on);
   const noState = picked.filter((r) => !r.entry.estado.trim()).length;
-  const reviewing = Boolean(found) && !saved && !gap;
+  const reviewing = Boolean(found) && !done && !gap;
   const close = () => (reviewing && edited && !leaving ? setLeaving(true) : onClose());
   /** La hoja se abre con la sesión de Google que ya se inició en la ventana de TikZen. */
   const signedIn = Boolean(linked?.sheet?.window);
@@ -167,7 +166,22 @@ export function FeedDialog({ state, entries, onClose }: { state: AppState; entri
                 <input type="url" value={tab} placeholder="https://docs.google.com/spreadsheets/d/…/edit?gid=…" onChange={(e) => setTab(e.target.value)} />
               </Field>
             )}
-            {gap.different > 0 && <p className="meta">Además, {gap.different === 1 ? "1 registro tiene" : gap.different + " registros tienen"} datos distintos en la hoja y en TikZen. Esos no se tocan; puedes revisarlos en Importar → Traer cambios.</p>}
+            {gap.different > 0 && (
+              <details className="import-list">
+                <summary>{gap.different === 1 ? "1 registro dice" : gap.different + " registros dicen"} algo distinto en tu hoja</summary>
+                <p className="meta">TikZen no cambia filas que ya existen. Si lo correcto es lo de TikZen, corrígelo en tu hoja; si es lo de la hoja, usa Importar → Traer cambios.</p>
+                <ul>
+                  {gap.changes.map((c, i) => (
+                    <li key={i}>
+                      <b>
+                        #{c.ticketId} · {logDate(c.fechaGestion)}
+                      </b>{" "}
+                      {c.fields.map((f) => f.label + ": en la hoja “" + (f.before || "vacío") + "”, en TikZen “" + (f.after || "vacío") + "”").join(" · ")}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
             {copied && landed === null && (
               <div className="feed-steps">
                 {copied.manual ? (
@@ -235,12 +249,15 @@ export function FeedDialog({ state, entries, onClose }: { state: AppState; entri
             )}
           </footer>
         </>
-      ) : saved ? (
+      ) : done ? (
         <>
           <div className="dialog-body">
             {trouble}
-            <Banner tone="good">{saved === 1 ? "1 registro quedó" : saved + " registros quedaron"} en tu bitácora.</Banner>
-            <p>El siguiente paso es llevarlos a tu hoja.</p>
+            <Banner tone="good">
+              Tu bitácora quedó al día: {[done.saved && done.saved + (done.saved === 1 ? " registro nuevo" : " registros nuevos"), done.updated && done.updated + (done.updated === 1 ? " actualizado" : " actualizados")].filter(Boolean).join(" y ")}.
+            </Banner>
+            {done.saved > 0 && <p>El siguiente paso es llevar los nuevos a tu hoja.</p>}
+            {done.updated > 0 && <p>Si los actualizados ya estaban en tu hoja, corrígelos también allí: TikZen no cambia filas que ya existen. “Ver qué le falta a mi hoja” te dice cuáles son.</p>}
           </div>
           <footer className="dialog-foot">
             <Button onClick={onClose}>Más tarde</Button>
@@ -255,7 +272,7 @@ export function FeedDialog({ state, entries, onClose }: { state: AppState; entri
             {found.truncated && <Banner tone="warn">Hay más tickets de los que se revisan de una vez. Se tomaron los {found.checked} más recientes; busca desde una fecha más cercana.</Banner>}
             {rows.length ? (
               <>
-                <p>Días en que comentaste o cambiaste el estado de un ticket y que aún no están en tu bitácora. Corrige lo que haga falta y quita los que no quieras.</p>
+                <p>Días en que comentaste, cambiaste el estado o devolviste un ticket y que faltan en tu bitácora o quedaron atrasados en ella. Corrige lo que haga falta y quita los que no quieras.</p>
                 {state.ai && <p className="meta">“Redactar con IA” envía la conversación de ese ticket a {state.ai.provider}. Solo pasa si lo pulsas.</p>}
                 {rows.map((r, i) => (
                   <DraftCard key={r.entry.ticketId + "|" + i} row={r} states={found.states} ai={Boolean(state.ai)} onToggle={(on) => setRows((l) => l.map((x, n) => (n === i ? { ...x, on } : x)))} onChange={(p) => patch(i, p)} />
@@ -280,7 +297,14 @@ export function FeedDialog({ state, entries, onClose }: { state: AppState; entri
               <ActionButton
                 kind="primary"
                 disabled={!picked.length || noState > 0}
-                action={async () => setSaved((await api<{ saved: number }>("POST", "/api/bitacora/alimentar/guardar", { entries: picked.map((r) => r.entry) })).saved)}
+                action={async () =>
+                  setDone(
+                    await api<{ saved: number; updated: number }>("POST", "/api/bitacora/alimentar/guardar", {
+                      entries: picked.filter((r) => !r.replaces).map((r) => r.entry),
+                      updates: picked.flatMap((r) => (r.replaces ? [{ id: r.replaces.id, entry: r.entry }] : [])),
+                    }),
+                  )
+                }
               >
                 {"Guardar " + records(picked.length)}
               </ActionButton>
@@ -351,6 +375,11 @@ function DraftCard({ row: { entry: e, ...r }, states, ai, onToggle, onChange }: 
       </div>
       {r.on && (
         <>
+          {r.replaces && (
+            <p className="meta">
+              Ya está en tu bitácora como “{r.replaces.estado}”, pero ese día {/^devuel/i.test(e.estado) ? "se devolvió" : "se resolvió"}. Se actualiza ese registro, no se crea otro.
+            </p>
+          )}
           <Field label="Requerimiento" hint={r.known ? "El mismo que ya usaste para este ticket." : undefined}>
             <textarea rows={2} value={e.requerimiento} onChange={(x) => onChange({ requerimiento: x.target.value })} />
           </Field>

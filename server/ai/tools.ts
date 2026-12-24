@@ -219,7 +219,7 @@ export function createTools(deps: ToolDeps): Record<string, DocumTool> {
     proponer_bitacora: define({
       kind: "propuesta",
       title: "Proponer un registro en la bitácora",
-      description: "Prepara un registro de gestión del ticket en la bitácora local. No se guarda hasta que la persona apruebe.",
+      description: "Prepara el registro de gestión del ticket en la bitácora local. Si ya hay uno de ese ticket en esa fecha, propone actualizarlo. No se guarda hasta que la persona apruebe.",
       schema: z.object({
         ticket: id,
         requerimiento: z.string().max(500),

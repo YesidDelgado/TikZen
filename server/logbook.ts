@@ -25,6 +25,8 @@ const DATE_FIELDS = ["fechaGestion", "fechaInicio", "fechaFin"] as const;
 /** Marca UTF-8 para que Excel lea bien las tildes. */
 const BOM = String.fromCharCode(0xfeff);
 
+/** "2026-12-24" como "24/12/2026". */
+export const dayText = (day: string) => day.split("-").reverse().join("/");
 /** Al importar se acepta un inicio posterior al fin: así está en la hoja y la persona lo corrige después. */
 export function checkLogInput(raw: LogInput, imported = false): LogInput {
   if (!Number.isSafeInteger(raw.ticketId) || raw.ticketId <= 0) throw new AppError("El número de ticket no es válido.");
@@ -88,10 +90,23 @@ export function createLogbook(db: Db) {
     if (!row) throw new AppError("Ese registro ya no existe.", 404);
     return toEntry(row);
   };
+  /** Un ticket tiene un solo registro por día. Solo una hoja importada puede traer más. */
+  const sameDay = (e: Pick<LogInput, "ticketId" | "fechaGestion">) => list().find((x) => x.ticketId === e.ticketId && x.fechaGestion === e.fechaGestion);
+  const refuse = (e: LogInput) => new AppError("El ticket " + e.ticketId + " ya tiene un registro del " + dayText(e.fechaGestion) + ". Actualiza ese en vez de crear otro.", 409);
   return {
     list,
-    add: (raw: LogInput) => insert(checkLogInput(raw)),
-    update: (id: number, raw: LogInput) => replace(id, checkLogInput(raw)),
+    sameDay,
+    add(raw: LogInput) {
+      const e = checkLogInput(raw);
+      if (sameDay(e)) throw refuse(e);
+      return insert(e);
+    },
+    update(id: number, raw: LogInput) {
+      const e = checkLogInput(raw);
+      const old = list().find((x) => x.id === id);
+      if (old && (old.ticketId !== e.ticketId || old.fechaGestion !== e.fechaGestion) && sameDay(e)) throw refuse(e);
+      return replace(id, e);
+    },
     /** Todo o nada. */
     apply(plan: LogPlan, withChanges: boolean) {
       sql.exec("BEGIN");

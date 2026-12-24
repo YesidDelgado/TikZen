@@ -2,7 +2,7 @@ import { Filter, RefreshCw, X } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { AGES, ageLabel, boardMetrics, deadlineOf, isOpen } from "../../../shared/metrics.ts";
 import { PRIORITY_LABEL, STATUS_ORDER, type AppState, type LogEntry, type Managed, type Priority, type Ticket } from "../../../shared/types.ts";
-import { arrivedOn, managedOn } from "../../../shared/workdays.ts";
+import { arrivedOn, managedOn, returnedOn, solvedThatDay } from "../../../shared/workdays.ts";
 import { api, useApi } from "../api.ts";
 import { Bars, Trend } from "../charts.tsx";
 import { ago, duration, today } from "../format.ts";
@@ -88,7 +88,10 @@ function ZendeskBoard({ state, tabs }: { state: AppState; tabs: ReactNode }) {
   const [pick, setPick] = useState<string | null>(null);
   const [limit, setLimit] = useState(PAGE);
   const all = data ?? [];
-  const slice = useMemo(() => (data ?? []).filter((t) => (!group || t.group === group) && (!organization || t.organization === organization) && (!priority || t.priority === priority)), [data, group, organization, priority]);
+  // Los devueltos ya no están entre los que se siguen, pero sí en la gestión del día en que salieron.
+  const gone = useApi<Ticket[]>("/api/tickets/devueltos", "gestion", "tickets").data ?? [];
+  const fits = (t: Ticket) => (!organization || t.organization === organization) && (!priority || t.priority === priority);
+  const slice = useMemo(() => (data ?? []).filter((t) => (!group || t.group === group) && fits(t)), [data, group, organization, priority]);
 
   const now = Date.now();
   const n = Number(days);
@@ -99,12 +102,15 @@ function ZendeskBoard({ state, tabs }: { state: AppState; tabs: ReactNode }) {
   const stale = active.filter((t) => (t.status === "new" || t.status === "open") && now - Date.parse(t.updatedAt) > state.settings.staleDays * 86_400_000);
 
   const staysOf = (t: Ticket) => managed?.[t.id] ?? [];
-  const inDay = day ? slice.filter((t) => managedOn(staysOf(t), day)) : [];
+  const here = new Set(all.map((t) => t.id));
+  const groupNames = new Map([...gone, ...all].map((t) => [t.groupId, t.group]));
+  /** Para el grupo vale dónde estuvo ese día, no dónde está hoy. */
+  const inGroup = (t: Ticket) => !group || staysOf(t).some((s) => groupNames.get(s.groupId) === group && managedOn([s], day));
+  const inDay = day ? [...all, ...gone.filter((t) => !here.has(t.id))].filter((t) => fits(t) && managedOn(staysOf(t), day) && inGroup(t)) : [];
   const arrived = inDay.filter((t) => arrivedOn(staysOf(t), day));
-  const solvedThen = inDay.filter((t) => {
-    const end = staysOf(t).at(-1)?.to;
-    return !isOpen(t) && end && dayOf(end) === day;
-  });
+  const solvedThen = inDay.filter((t) => solvedThatDay(staysOf(t), day));
+  const returnedThen = inDay.filter((t) => returnedOn(staysOf(t), day));
+  const still = inDay.filter((t) => isOpen(t) && !staysOf(t).at(-1)?.to);
   const unread = day && managed ? slice.filter((t) => managed[t.id] === undefined).length : 0;
   // Sin un día elegido, los gráficos y la tabla parten de los activos de hoy.
   const base = day ? inDay : active;
@@ -136,7 +142,8 @@ function ZendeskBoard({ state, tabs }: { state: AppState; tabs: ReactNode }) {
     quietos: ["Sin movimiento", stale],
     llegaron: ["Llegaron ese día", arrived],
     resueltos: ["Resueltos ese día", solvedThen],
-    siguen: ["Siguen activos hoy", inDay.filter(isOpen)],
+    devueltos: ["Devueltos ese día", returnedThen],
+    siguen: ["Siguen en tu grupo sin resolver", still],
   };
   const [title, unsorted] = views[kind] ?? (day ? ["En gestión el " + LONG_DAY.format(new Date(day + "T12:00:00")), inDay] : ["Tickets activos, primero lo que vence antes", active]);
   const detail = [...unsorted].sort(byDeadline);
@@ -183,7 +190,7 @@ function ZendeskBoard({ state, tabs }: { state: AppState; tabs: ReactNode }) {
       {error && <Banner tone="bad">{error}</Banner>}
       {!data ? (
         !error && <Loading />
-      ) : !all.length ? (
+      ) : !all.length && !gone.length ? (
         <Empty title={state.zendesk.user ? "Todavía no hay tickets" : "Zendesk no está conectado"} action={!state.zendesk.user && <Button kind="primary" onClick={() => go("conexiones")}>Conectar Zendesk</Button>}>
           {state.zendesk.user ? "El tablero se llena al traer tus tickets." : "Conéctalo para ver tus indicadores."}
         </Empty>
@@ -209,7 +216,7 @@ function ZendeskBoard({ state, tabs }: { state: AppState; tabs: ReactNode }) {
               </label>
             </span>
             {select("Grupo", "Todos los grupos", group, setGroup, names(all.map((t) => t.group)).map((g) => [g, g]))}
-            {select("Organización", "Todas las organizaciones", organization, setOrganization, names(all.map((t) => t.organization)).map((o) => [o, o]))}
+            {select("Organización", "Todas las organizaciones", organization, setOrganization, names([...all, ...(day ? gone : [])].map((t) => t.organization)).map((o) => [o, o]))}
             {select("Prioridad", "Toda prioridad", priority, (v) => setPriority(v as Priority | ""), (["urgent", "high", "normal", "low"] as const).map((p) => [p, PRIORITY_LABEL[p]]))}
             {filtered && (
               <Button
@@ -232,7 +239,8 @@ function ZendeskBoard({ state, tabs }: { state: AppState; tabs: ReactNode }) {
                 <Kpi label="En gestión ese día" value={inDay.length} note={inDay.length === 1 ? "ticket en tu grupo" : "tickets en tu grupo"} active={!pick} onClick={() => setPick(null)} />
                 <Kpi label="Llegaron" value={arrived.length} note="ese día, nuevos o de vuelta" active={kind === "llegaron"} onClick={() => toggle("llegaron:")} />
                 <Kpi label="Resueltos" value={solvedThen.length} note="ese día" active={kind === "resueltos"} onClick={() => toggle("resueltos:")} />
-                <Kpi label="Siguen activos" value={inDay.filter(isOpen).length} note="hoy" active={kind === "siguen"} onClick={() => toggle("siguen:")} />
+                <Kpi label="Devueltos" value={returnedThen.length} note="ese día, a otro grupo" active={kind === "devueltos"} onClick={() => toggle("devueltos:")} />
+                <Kpi label="Siguen activos" value={still.length} note="hoy, en tu grupo" active={kind === "siguen"} onClick={() => toggle("siguen:")} />
               </div>
               {unread > 0 && <p className="meta">{unread === 1 ? "Falta leer el historial de 1 ticket" : "Falta leer el historial de " + unread + " tickets"}: aparecerán solos.</p>}
               <div className="thirds">
@@ -281,7 +289,7 @@ function ZendeskBoard({ state, tabs }: { state: AppState; tabs: ReactNode }) {
               </div>
             )}
           </section>
-          <p className="meta">Los días en gestión son hábiles, sin sábados, domingos ni festivos, desde la última vez que el ticket llegó a tu grupo. Los demás tiempos son medianas en horas corridas. {day && "Al elegir un día, los días en gestión son los que cada ticket llevaba ese día. "}El tablero cuenta los tickets que sigues hoy: los que se reasignaron a otra persona no aparecen.</p>
+          <p className="meta">Los días en gestión son hábiles, sin sábados, domingos ni festivos, desde la última vez que el ticket llegó a tu grupo. Los demás tiempos son medianas en horas corridas. {day && "Al elegir un día, los días en gestión son los que cada ticket llevaba ese día. "}{day ? "Los devueltos cuentan el día en que salieron de tu grupo, aunque ya los tenga otro. Los que pasaron a otra persona de tu mismo grupo no aparecen." : "El tablero cuenta los tickets que sigues hoy. Para ver los que devolviste, elige el día."}</p>
         </>
       )}
     </>

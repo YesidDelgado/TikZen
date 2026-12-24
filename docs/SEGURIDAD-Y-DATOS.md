@@ -14,7 +14,7 @@ Todo queda en la carpeta `.docum` de tu usuario, fuera de este repositorio.
 | Perfiles de las ventanas de Zendesk y Google | En carpetas aparte. Se borran al desconectar |
 | Clave maestra | En el llavero del sistema, no en la carpeta |
 
-Al desconectar Zendesk se borran la sesión, el perfil del navegador y los tickets guardados. La bitácora y la lista de los que sigues se conservan.
+Al desconectar Zendesk se borran la sesión, el perfil del navegador y los tickets guardados, también los devueltos. La bitácora y la lista de los que sigues se conservan.
 
 ## Qué sale de tu equipo
 

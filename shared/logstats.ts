@@ -17,6 +17,8 @@ export function countBy(list: LogEntry[], all: LogEntry[], field: LogField): [st
   return tally(list.filter((e) => names.has(plain(e[field]))), (e) => names.get(plain(e[field]))!);
 }
 
+/** Estados para empezar, mientras la bitácora no tenga los suyos. */
+export const LOG_STATES = ["EN CURSO", "RESUELTO – POR NOTIFICAR", "DEVUELTO – EN CURSO", "EN CURSO – DEVUELTO", "EN ESPERA POR TERCERO", "NO SE RESOLVIÓ ESE DÍA"];
 export type LogTone = "resuelto" | "devuelto" | "espera" | "pendiente" | "curso";
 /** Los estados de la bitácora son texto libre: aquí solo se agrupan para el color y los totales. */
 export function logTone(estado: string): LogTone {
