@@ -16,6 +16,7 @@
   --good-soft: #e1f2e6;
   --warn: #8a5a00;
   --warn-soft: #fcf0d6;
+  --note-line: transparent;
   --bad: #b3292e;
   --bad-soft: #fbe6e5;
   --blue: #2162b0;
@@ -27,31 +28,33 @@
   --series-1: #2a78d6;
   --series-2: #eb6834;
 }
+/* En oscuro lo que está más cerca es más claro: fondo, zona hundida y tarjeta, en ese orden. */
 :root[data-theme="oscuro"] {
   color-scheme: dark;
-  --bg: #111817;
-  --surface: #19211f;
-  --sunken: #222c2a;
-  --line: #2d3937;
-  --line-strong: #778683;
-  --ink: #e8eeed;
-  --ink-2: #a3b1ae;
-  --accent: #38b3a1;
-  --accent-hover: #55c6b5;
+  --bg: #0c1110;
+  --surface: #263230;
+  --sunken: #182220;
+  --line: #44534f;
+  --line-strong: #83928f;
+  --ink: #eef3f2;
+  --ink-2: #b0bdba;
+  --accent: #40bdaa;
+  --accent-hover: #5ccdbb;
   --accent-ink: #06201c;
-  --accent-soft: #163833;
-  --good: #6fce8e;
-  --good-soft: #183323;
-  --warn: #e8b657;
-  --warn-soft: #3a2d12;
-  --bad: #f08d8a;
-  --bad-soft: #422020;
-  --blue: #86b6ef;
-  --blue-soft: #1b2f47;
-  --shadow: none;
+  --accent-soft: #14493f;
+  --good: #7ad798;
+  --good-soft: #1d4a2f;
+  --warn: #f3bd58;
+  --warn-soft: #5f3e08;
+  --note-line: #c98a24;
+  --bad: #ffa09c;
+  --bad-soft: #6a2a2b;
+  --blue: #9ac4f5;
+  --blue-soft: #1f4269;
+  --shadow: 0 1px 3px rgb(0 0 0 / 0.45);
   --series-1: #3987e5;
   --series-2: #d95926;
-  --lift: 0 12px 40px rgb(0 0 0 / 0.55);
+  --lift: 0 0 0 1px var(--line), 0 12px 40px rgb(0 0 0 / 0.6);
 }
 
 *,
@@ -1121,6 +1124,9 @@ dialog {
 dialog::backdrop {
   background: rgb(10 20 19 / 0.45);
 }
+:root[data-theme="oscuro"] dialog::backdrop {
+  background: rgb(0 0 0 / 0.6);
+}
 .modal {
   width: min(560px, calc(100vw - 32px));
   max-height: calc(100dvh - 48px);
@@ -1469,7 +1475,7 @@ dialog::backdrop {
 }
 .comment.internal {
   background: var(--warn-soft);
-  border-color: transparent;
+  border-color: var(--note-line);
 }
 .comment header {
   display: flex;
