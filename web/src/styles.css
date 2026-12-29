@@ -1466,6 +1466,68 @@ dialog::backdrop {
   align-items: center;
   gap: 6px 14px;
 }
+/* Quién más está en el ticket */
+.panel-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  min-height: 32px;
+}
+.viewers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.viewer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+  line-height: 1.15;
+}
+.viewer-face {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  background: var(--sunken);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+.viewer-text {
+  display: grid;
+}
+.viewer-text b {
+  max-width: 130px;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.viewer-text span {
+  color: var(--ink-2);
+}
+/* Como en Zendesk: borde azul para quien edita, atenuado para quien dejó el ticket en otra pestaña. */
+.viewer.is-editando .viewer-face {
+  border-color: var(--blue);
+  background: var(--blue-soft);
+  color: var(--blue);
+}
+.viewer.is-editando .viewer-text span {
+  color: var(--blue);
+  font-weight: 600;
+}
+.viewer.is-ausente .viewer-face {
+  opacity: 0.55;
+}
 .notes-head {
   display: flex;
   flex-wrap: wrap;

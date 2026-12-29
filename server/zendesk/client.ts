@@ -768,6 +768,12 @@ export function createZendesk(deps: ZendeskDeps) {
     return [...new Set(ids)].map((id) => ({ id, name: names.get(id) || "Agente " + id })).sort((a, b) => a.name.localeCompare(b.name, "es"));
   }
 
+  /** Nombres de varias personas por su número. */
+  async function userNames(ids: number[]): Promise<Map<number, string>> {
+    const res = await request("GET", "/api/v2/users/show_many.json?ids=" + ids.slice(0, 100).join(","));
+    return namesFrom(res).users;
+  }
+
   async function views(): Promise<View[]> {
     const res = await request("GET", "/api/v2/views/active.json?per_page=100");
     return ((res.views as Raw[]) ?? []).map((v) => ({ id: Number(v.id), title: str(v.title) }));
@@ -814,7 +820,7 @@ export function createZendesk(deps: ZendeskDeps) {
     };
   }
 
-  return { me, statuses, groupIds, stays, listTickets, groupTickets, getTicket, comments, detail, search, workedTickets, history, image, chatImage, events, ticketsById, assignableGroups, groupAgents, views, updateTicket, resetToken: () => void (csrf = null) };
+  return { me, statuses, groupIds, stays, listTickets, groupTickets, getTicket, comments, detail, search, workedTickets, history, image, chatImage, events, ticketsById, assignableGroups, groupAgents, userNames, views, updateTicket, resetToken: () => void (csrf = null) };
 }
 
 export type Zendesk = ReturnType<typeof createZendesk>;

@@ -28,6 +28,7 @@ import { createProposals } from "./proposals.ts";
 import { createReminders } from "./reminders.ts";
 import { createSync } from "./sync.ts";
 import { createSealer, masterKeyFromKeyring } from "./vault.ts";
+import { createViewers } from "./viewers.ts";
 import { ALL_COMMENT_PAGES } from "./zendesk/client.ts";
 
 /** Tickets de la bitácora, desde el más reciente, a los que se les cuentan los días en gestión. */
@@ -99,6 +100,7 @@ export async function createApp(config: Config, options: AppOptions = {}) {
   const ai = createAi(db, secrets);
   const feed = createFeed({ db, connection, logbook, ai, managed });
   const following = createFollowing({ db, bus, connection });
+  const viewers = createViewers({ config, db, secrets, connection, loginArgs: options.loginArgs });
   const reminders = createReminders({ db, bus, connection, notices });
   const overdue = createOverdue({ db, notices, connection, managed });
   const backup = createBackup({ dataDir: config.dataDir, db, logbook });
@@ -226,6 +228,7 @@ export async function createApp(config: Config, options: AppOptions = {}) {
   // ---------- Zendesk ----------
   const zUrl = z.string().max(200).optional();
   app.post("/api/zendesk/ventana", async (req) => {
+    await viewers.cancel(); // las dos ventanas usan el mismo perfil
     connection.startWindowLogin(parse(z.object({ url: zUrl }), req.body).url);
     return { ok: true };
   });
@@ -244,6 +247,7 @@ export async function createApp(config: Config, options: AppOptions = {}) {
     return connection.status();
   });
   app.post("/api/zendesk/desconectar", async () => {
+    await viewers.forget();
     await connection.disconnect();
     return { ok: true };
   });
@@ -344,6 +348,12 @@ export async function createApp(config: Config, options: AppOptions = {}) {
     const id = parse(zId, req.params.id);
     const user = connection.user();
     return extra(async () => connection.client.events(user, id, user.role === "end-user" ? [] : await connection.groups().catch(() => [])));
+  });
+  // Quién más tiene abierto el ticket en Zendesk. Solo lee, y la persona lo activa la primera vez.
+  app.get<{ Params: { id: string } }>("/api/tickets/:id/viendo", async (req) => viewers.read(parse(zId, req.params.id)));
+  app.post<{ Params: { id: string } }>("/api/tickets/:id/viendo", async (req) => {
+    viewers.activate(parse(zId, req.params.id));
+    return { ok: true };
   });
   app.get<{ Params: { id: string } }>("/api/adjuntos/chat/:id", async (req, reply) => {
     connection.user();
@@ -603,6 +613,7 @@ export async function createApp(config: Config, options: AppOptions = {}) {
     ai,
     logbook,
     reminders,
+    viewers,
     overdue,
     backup,
     drive,
@@ -614,6 +625,7 @@ export async function createApp(config: Config, options: AppOptions = {}) {
       clearInterval(ticker);
       drive.close();
       await importer.close();
+      await viewers.close();
       await Promise.all([sync.stop(), managed.stop(), assistant.close(), connection.close()]);
       for (const r of live) r.raw.end();
       await app.close();

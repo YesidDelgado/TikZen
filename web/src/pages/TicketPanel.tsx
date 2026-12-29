@@ -11,6 +11,7 @@ import { ActionButton, Banner, Button, Dialog, errText, Field, Loading, Priority
 import { TicketLogForm } from "./LogForm.tsx";
 import { RemindDialog } from "./Remind.tsx";
 import { Deadline, ManagedDays } from "./Tickets.tsx";
+import { Viewers } from "./Viewers.tsx";
 
 type Shown = "todo" | "publicas" | "internas";
 const ROLE = { yo: "Tú", agente: "Agente", solicitante: "Solicitante", bot: "Respuesta automática" };
@@ -201,18 +202,21 @@ export function TicketPanel({ id, state, onClose }: { id: number; state: AppStat
       onClose={onClose}
       header={
         <>
-          <p className="meta">
-            Ticket #{id}
-            {t && " · creado " + ago(t.createdAt)}
-            {t && (
-              <>
-                {" · "}
-                <a href={t.url} target="_blank" rel="noreferrer">
-                  Ver en Zendesk <ExternalLink />
-                </a>
-              </>
-            )}
-          </p>
+          <div className="panel-top">
+            <p className="meta">
+              Ticket #{id}
+              {t && " · creado " + ago(t.createdAt)}
+              {t && (
+                <>
+                  {" · "}
+                  <a href={t.url} target="_blank" rel="noreferrer">
+                    Ver en Zendesk <ExternalLink />
+                  </a>
+                </>
+              )}
+            </p>
+            {agent && <Viewers key={id} id={id} />}
+          </div>
           <h2>{t?.subject ?? "Cargando…"}</h2>
         </>
       }

@@ -25,8 +25,11 @@ export type SheetWindowOptions = {
 /** Pide cerrar la ventana como lo haría la persona, para que el navegador alcance a guardar. */
 async function askToClose(child: ChildProcess): Promise<void> {
   if (process.platform !== "win32") return void child.kill();
-  // Sin ventana visible no hay a quién pedírselo: solo ocurre en las pruebas.
-  await new Promise<void>((r) => execFile("taskkill", ["/PID", String(child.pid)], { windowsHide: true }, (e) => (e && child.kill(), r())));
+  const taskkill = (...args: string[]) => new Promise<boolean>((r) => execFile("taskkill", ["/PID", String(child.pid), ...args], { windowsHide: true }, (e) => r(!e)));
+  if (await taskkill()) return;
+  // Sin ventana visible no hay a quién pedírselo: solo ocurre en las pruebas. Se cierra con sus procesos auxiliares,
+  // que si quedan sueltos retienen la carpeta del perfil.
+  if (!(await taskkill("/T", "/F"))) child.kill();
 }
 
 /** Solo pruebas: sin ventana visible nadie atiende el cierre normal. */

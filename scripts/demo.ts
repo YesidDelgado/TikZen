@@ -21,6 +21,10 @@ docum.ai.activate("otro");
 await docum.drive.saveClient(FAKE_CLIENT);
 await docum.drive.startLogin();
 zendesk.addChat();
+// Quién está en cada ticket: uno que se edita, uno que se mira y uno que quedó abierto en otra pestaña.
+zendesk.radar.viewers.set(90107, { 2: { name: "Otra Agente", edited: true }, 3: { name: "Nora Segundo Nivel" } });
+zendesk.radar.viewers.set(90115, { 2: { name: "Otra Agente" } });
+zendesk.radar.viewers.set(90102, { 4: { name: "Diego Desarrollo", focused: false } });
 // Bitácora de ejemplo: casos parecidos a otros abiertos, uno que se devolvió y volvió, uno que hoy tiene otro grupo, uno resuelto y uno en curso.
 const day = (back: number) => new Date(Date.now() - back * 86_400_000).toLocaleDateString("sv-SE");
 for (const [ticketId, back, requerimiento, observacion, estado] of [

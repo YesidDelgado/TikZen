@@ -7,6 +7,7 @@ Todo queda en la carpeta `.docum` de tu usuario, fuera de este repositorio.
 | Dato | Cómo se guarda |
 | --- | --- |
 | Sesión de Zendesk, permiso de Drive y claves de IA | Cifrados (AES-256-GCM) |
+| Acceso para ver quién está en un ticket | Cifrado |
 | Conversaciones con la IA | Cifradas |
 | Copia local de tickets y bitácora | Sin cifrar |
 | Copias de la bitácora | Sin cifrar, en la subcarpeta `respaldos` |
@@ -16,11 +17,11 @@ Todo queda en la carpeta `.docum` de tu usuario, fuera de este repositorio.
 | Perfiles de las ventanas de Zendesk y Google | En carpetas aparte. Se borran al desconectar |
 | Clave maestra | En el llavero del sistema, no en la carpeta |
 
-Al desconectar Zendesk se borran la sesión, el perfil del navegador y los tickets guardados, también los devueltos. La bitácora, sus copias, los recordatorios y la lista de los que sigues se conservan.
+Al desconectar Zendesk se borran la sesión, el acceso para ver quién está en un ticket, el perfil del navegador y los tickets guardados, también los devueltos. La bitácora, sus copias, los recordatorios y la lista de los que sigues se conservan.
 
 ## Qué sale de tu equipo
 
-- **A Zendesk:** tus consultas y los cambios que apruebas.
+- **A Zendesk:** tus consultas y los cambios que apruebas. Si activas ver quién está en un ticket, también se consulta su canal interno de presencia, solo para leer.
 - **A tu proveedor de IA:** lo que la IA lee. Por defecto se ocultan correos, teléfonos y números de documento, pero **los nombres no se ocultan**. Con un modelo local de Ollama no sale nada.
 - **A Google:** solo si conectas Drive o una hoja.
 

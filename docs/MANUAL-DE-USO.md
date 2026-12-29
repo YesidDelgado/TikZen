@@ -26,6 +26,10 @@ Al abrir un ticket:
 - **Asignar a grupo / Agente:** para asignar o devolver, elige el grupo y, si quieres, el agente. Sin agente, el ticket queda para que lo tome el grupo.
 - **Registrar en bitácora:** abre el registro ya lleno con lo que dicen Zendesk y tu bitácora. En uno resuelto o devuelto pone ese día, el estado y tu nota. Si el ticket ya tiene registro de ese día, actualiza ese y te dice qué cambia. Si es de otro día, prepara el nuevo con los mismos datos y te deja actualizar el anterior.
 - **Seguir:** lo deja en la vista **Siguiendo**, sea de quien sea y aunque cambie de grupo o se resuelva, hasta que pulses **Dejar de seguir**. Es una marca de tu equipo: no cambia el ticket ni avisa a nadie en Zendesk.
+- **Quién está en el ticket** (arriba a la derecha): muestra quién más lo tiene abierto en Zendesk y si lo edita (borde azul), lo mira o lo dejó en otra pestaña. La primera vez pulsa **Ver quién está**: se abre la ventana de Zendesk, entras si te lo pide y se cierra sola. Se actualiza cada 5 segundos.
+  - TikZen solo lee: tus compañeros **no te ven a ti** en el ticket mientras lo tienes abierto aquí.
+  - **Nadie, sin confirmar:** todavía no ha visto a nadie en ningún ticket. Para comprobarlo, abre ese ticket en Zendesk: debe cambiar a **Nadie más**.
+  - **No se sabe quién está:** el canal no respondió. Pasa el cursor para ver por qué, o púlsalo para activarlo de nuevo. Es un canal interno de Zendesk y puede cambiar sin aviso; el resto del ticket sigue igual.
 - **Recordarme** (el reloj): elige cuándo y, si quieres, una nota. TikZen te avisa a esa hora o, si estaba cerrado, al abrirlo. Hay un recordatorio por ticket. Los pendientes salen en **Inicio** hasta que marcas que ya los atendiste. No cambia nada en Zendesk.
 - **Volvió 2 veces:** sale en los que han regresado dos o más veces a tu grupo, tras devolverlos o resolverlos. Al pulsarlo ves las fechas y quién lo movió.
 - **Casos parecidos:** sale cuando en tu bitácora hay casos de otro ticket con palabras parecidas en el asunto. Al pulsarlo ves qué hiciste. Se compara en tu equipo, sin IA.

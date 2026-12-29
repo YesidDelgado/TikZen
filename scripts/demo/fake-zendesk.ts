@@ -5,6 +5,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { crc32, deflateSync } from "node:zlib";
+import { startFakeRadar } from "./fake-radar.ts";
 
 type FakeComment = { id: number; author_id: number; body: string; public: boolean; created_at: string; attachments: FakeFile[] };
 type FakeFile = { id: number; file_name: string; size: number; content_type: string; content_url: string; inline: boolean };
@@ -274,12 +275,14 @@ export async function startFakeZendesk(options: { now?: number; empty?: boolean;
     req.on("data", (c: Buffer) => chunks.push(c));
     req.on("end", () => handle(req, res, Buffer.concat(chunks).toString("utf8")));
   });
+  const radar = startFakeRadar(server, (req) => cookies(req).get("_zendesk_session") === state.session);
 
   function handle(req: IncomingMessage, res: ServerResponse, raw: string) {
     const url = new URL(req.url ?? "/", "http://x");
     const p = url.pathname.replace(/\.json$/, "");
     state.requests.push(req.method + " " + req.url);
-    if (p === "/agent" || p === "/entrar") {
+    const inside = p === "/listo" || (p === "/agent" && cookies(req).get("_zendesk_session") === state.session);
+    if (!inside && (p === "/agent" || p === "/entrar")) {
       if (p === "/entrar") {
         res.writeHead(302, { "set-cookie": ["_zendesk_session=" + state.session + "; Path=/; HttpOnly", "_analitica=123; Path=/"], location: "/listo" });
         return res.end();
@@ -288,9 +291,9 @@ export async function startFakeZendesk(options: { now?: number; empty?: boolean;
       const auto = options.autoLogin ? "<script>setTimeout(()=>document.querySelector('a').click(),800)</script>" : "";
       return res.end("<!doctype html><title>Zendesk de demostración</title><body style='font:18px system-ui;padding:3rem'><h1>Zendesk de demostración</h1><p>Datos ficticios. Entra para seguir.</p><a href='/entrar'>Iniciar sesión</a>" + auto);
     }
-    if (p === "/listo") {
+    if (inside) {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-      return res.end("<!doctype html><title>Listo</title><h1>Sesión iniciada</h1>");
+      return res.end("<!doctype html><title>Listo</title><h1>Sesión iniciada</h1>" + radar.pageScript());
     }
     const byCookie = cookies(req).get("_zendesk_session") === state.session;
     const byToken = req.headers.authorization === "Bearer token-oauth-demo";
@@ -452,6 +455,7 @@ export async function startFakeZendesk(options: { now?: number; empty?: boolean;
   return {
     url: "http://127.0.0.1:" + (server.address() as AddressInfo).port,
     state,
+    radar: radar.state,
     tickets,
     files,
     add,
@@ -491,6 +495,6 @@ export async function startFakeZendesk(options: { now?: number; empty?: boolean;
     change(id: number, patch: Partial<FakeTicket>) {
       Object.assign(tickets.get(id)!, patch, { updated_at: tick() });
     },
-    close: () => new Promise<void>((r) => (server.closeAllConnections(), server.close(() => r()))),
+    close: () => new Promise<void>((r) => (radar.close(), server.closeAllConnections(), server.close(() => r()))),
   };
 }

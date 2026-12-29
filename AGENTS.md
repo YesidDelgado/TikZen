@@ -10,6 +10,7 @@ Aplicación local: servidor Fastify en TypeScript (Node lo ejecuta sin compilar)
 - `server/reminders.ts`: recordatorios. `server/overdue.ts`: aviso por días en gestión. `server/backup.ts`: copias diarias de la bitácora en `.docum/respaldos`. Lo que reemplace la bitácora llama antes a `backup.before()`.
 - `shared/similar.ts`: casos parecidos, sin IA. `shared/report.ts`: informe para copiar.
 - `server/following.ts`: tickets marcados con “Seguir”. Lista local; no usa los seguidores de Zendesk.
+- `server/viewers.ts`: quién más tiene abierto un ticket. `server/zendesk/radar.ts` lee el canal de presencia de Zendesk (protocolo público en github.com/zendesk/radar) y solo envía `get`, nunca `set`: TikZen no anuncia a la persona. `server/zendesk/radar-window.ts` averigua la dirección mirando la conexión de la propia página. No está en la API oficial: si falla, no debe afectar nada más.
 - `server/managed.ts`: cuándo entró y salió cada ticket del grupo y cómo terminó (resuelto, devuelto), leído del historial. Guarda copia de los devueltos hace poco, que la sincronización ya no sigue. `shared/workdays.ts`: festivos de Colombia y días en gestión.
 - `server/google/drive.ts`: OAuth y archivos de Drive. `shared/metrics.ts`: cálculos del tablero.
 - `server/mcp/server.ts`: servidor MCP por stdio. `web/src/`: interfaz. `scripts/demo/`: Zendesk, Google e IA ficticios. `scripts/scan.ts`: busca claves antes de cada commit.

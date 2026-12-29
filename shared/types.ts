@@ -176,6 +176,10 @@ export type DayClose = {
   truncated: boolean;
   states: string[];
 };
+/** Otra persona que tiene abierto el ticket en Zendesk. "abierto": Zendesk no dice qué está haciendo. */
+export type Viewer = { id: number; name: string; mode: "editando" | "viendo" | "ausente" | "abierto" };
+/** `confirmed`: el canal ya mostró a alguien alguna vez, así que una lista vacía es de fiar. */
+export type Viewers = { state: "sin-activar" | "activando" | "listo" | "fallo"; message: string | null; people: Viewer[]; confirmed: boolean };
 /** Recordatorio de un ticket. Es de este equipo: Zendesk no lo conoce. */
 export type Reminder = { ticketId: number; at: string; note: string; /** Ya se avisó y espera que la persona lo atienda. */ due: boolean; /** Nulo si el ticket ya no está en la copia local. */ subject: string | null };
 /** Copia de la bitácora en este equipo. "antes": la que se hace justo antes de importar o restaurar. */

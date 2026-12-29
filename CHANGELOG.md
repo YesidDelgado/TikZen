@@ -4,6 +4,7 @@ Las versiones siguen el formato *mayor.menor.arreglo*.
 
 ## Sin publicar
 
+- **Quién está en el ticket:** arriba a la derecha muestra quién más lo tiene abierto en Zendesk y si lo está editando. Se activa una vez con **Ver quién está**. Solo lee.
 - **Cerrar el día:** en Inicio y en Bitácora. Muestra juntos los tickets que trabajaste y faltan en la bitácora, los que quedaron “en curso” y los que no tocaste, para revisarlos y guardarlos de una vez.
 - **Aviso por días en gestión:** avisa cuando un ticket tuyo llega a 3 días hábiles. El número se cambia en Ajustes.
 - **Tickets que rebotan:** marca los que han vuelto dos o más veces a tu grupo, con fechas y quién los movió. El Tablero los cuenta.

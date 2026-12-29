@@ -28,10 +28,11 @@ export function findBrowser(env: NodeJS.ProcessEnv = process.env): string | null
   return list.find((p) => existsSync(p)) ?? null;
 }
 
-type Pipe = { send<T>(method: string, params?: object): Promise<T>; dispose(reason: string): void };
+type Pipe = { send<T>(method: string, params?: object, sessionId?: string): Promise<T>; dispose(reason: string): void };
+type OnEvent = (method: string, params: Record<string, unknown>, sessionId: string | undefined) => void;
 
 /** Protocolo de DevTools por tubería: mensajes JSON separados por un byte nulo. */
-function connectPipe(out: Writable, input: Readable): Pipe {
+export function connectPipe(out: Writable, input: Readable, onEvent?: OnEvent): Pipe {
   let seq = 0;
   let buffer = "";
   const waiting = new Map<number, { resolve(v: unknown): void; reject(e: Error): void }>();
@@ -43,8 +44,9 @@ function connectPipe(out: Writable, input: Readable): Pipe {
   input.on("data", (chunk: string) => {
     buffer += chunk;
     for (let end = buffer.indexOf("\0"); end >= 0; end = buffer.indexOf("\0")) {
-      const msg = JSON.parse(buffer.slice(0, end)) as { id?: number; result?: unknown; error?: { message: string } };
+      const msg = JSON.parse(buffer.slice(0, end)) as { id?: number; result?: unknown; error?: { message: string }; method?: string; params?: Record<string, unknown>; sessionId?: string };
       buffer = buffer.slice(end + 1);
+      if (msg.method) onEvent?.(msg.method, msg.params ?? {}, msg.sessionId);
       const w = msg.id === undefined ? undefined : waiting.get(msg.id);
       if (!w) continue;
       waiting.delete(msg.id!);
@@ -55,11 +57,11 @@ function connectPipe(out: Writable, input: Readable): Pipe {
   input.on("error", () => dispose("El navegador se cerró."));
   out.on("error", () => dispose("El navegador se cerró."));
   return {
-    send<T>(method: string, params: object = {}) {
+    send<T>(method: string, params: object = {}, sessionId?: string) {
       const id = ++seq;
       return new Promise<T>((resolve, reject) => {
         waiting.set(id, { resolve: resolve as (v: unknown) => void, reject });
-        out.write(JSON.stringify({ id, method, params }) + "\0");
+        out.write(JSON.stringify({ id, method, params, sessionId }) + "\0");
       });
     },
     dispose,
